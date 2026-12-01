@@ -149,6 +149,14 @@ function moduloSezione(sez, valori) {
   const f = el("form");
   const controlli = sez.campi.map(c => controlloCampo(c, valori[c.nome], sez.nome + "." + c.nome));
   controlli.forEach(c => f.append(...c.nodi));
+  if (sez.nome === "device" && String(valori.rebroadcast_mode || "") === "CORE_PORTNUMS_ONLY") {
+    // dalla 1.25.0. Con il firmware 2.7, scegliendo il ruolo Router la radio si mette da sola in questa modalita':
+    // ripete posizioni, nomi e messaggi, ma non i pacchetti TAK (porte 72 e 78), in nessuna delle due direzioni.
+    f.prepend(el("p", "avviso", "Questa radio non ripete i pacchetti TAK: con \"Che cosa ripete\" su " +
+                                "CORE_PORTNUMS_ONLY passano solo posizioni, nomi e messaggi di base. Le posizioni e " +
+                                "le chat delle app TAK (ATAK, ICARO) che devono passare da qui non arrivano al gateway, " +
+                                "e quello che il gateway manda alle radio si ferma qui. Scegli LOCAL_ONLY e salva."));
+  }
   if (sez.sola_lettura) {
     f.querySelectorAll("input, select, textarea").forEach(x => { x.disabled = true; });
     f.append(el("p", "nota", "Da lontano la sicurezza si può solo leggere: si cambia da vicino, con l'app Meshtastic."));

@@ -22,6 +22,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -101,6 +102,14 @@ def scheda_wifi() -> str:
     return ""
 
 
+def accendi_wifi() -> None:
+    """La scheda Wi-Fi accesa. Su un Raspberry preparato solo con il cavo puo' essere spenta ("bloccata da rfkill",
+    finche' non si sceglie il paese del Wi-Fi): senza questo il Wi-Fi del gateway non si aprirebbe proprio quando
+    serve. Se e' gia' accesa non cambia niente."""
+    esegui(["rfkill", "unblock", "wifi"], attesa=15)
+    esegui(["nmcli", "radio", "wifi", "on"], attesa=15)
+
+
 def collegamenti() -> List[Tuple[str, str]]:
     """(nome, tipo) dei collegamenti attivi che portano in rete, senza il Wi-Fi del gateway."""
     codice, uscita = esegui(["nmcli", "-t", "-f", "NAME,TYPE,STATE", "connection", "show", "--active"])
@@ -161,12 +170,17 @@ def profilo_del_gateway(scheda: str, conf: Dict[str, str]) -> str:
     return (f"[connection]\nid={PROFILO}\nuuid={uuid.uuid5(uuid.NAMESPACE_DNS, PROFILO)}\ntype=wifi\n"
             f"autoconnect=false\ninterface-name={scheda}\n\n"
             f"[wifi]\nmode=ap\nband=bg\nssid={valore_keyfile(conf['nome'])}\n\n"
-            f"[wifi-security]\nkey-mgmt=wpa-psk\npsk={valore_keyfile(conf['password'])}\n\n"
+            # solo WPA2 con AES (come "nmcli device wifi hotspot"): senza, alcune versioni offrono anche WPA con
+            # TKIP, che i telefoni segnalano come "sicurezza debole" o rifiutano
+            f"[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn;\npairwise=ccmp;\ngroup=ccmp;\n"
+            f"psk={valore_keyfile(conf['password'])}\n\n"
             f"[ipv4]\nmethod=shared\naddress1={INDIRIZZO}/24\n\n[ipv6]\nmethod=disabled\n")
 
 
-def profilo_della_rete(scheda: str, nome: str, password: str, protezione: str) -> Tuple[str, str]:
-    """(nome del profilo, testo del file) per una rete scelta dalla pagina."""
+def profilo_della_rete(scheda: str, nome: str, password: str, protezione: str,
+                       nascosta: bool = False) -> Tuple[str, str]:
+    """(nome del profilo, testo del file) per una rete scelta dalla pagina. 'nascosta': scritta a mano e non tra
+    quelle viste, quindi forse una rete che non annuncia il suo nome (va cercata per nome)."""
     identita = PREFISSO_RETI + uuid.uuid5(uuid.NAMESPACE_DNS, nome).hex[:12]
     sicurezza = ""
     if password:
@@ -174,7 +188,8 @@ def profilo_della_rete(scheda: str, nome: str, password: str, protezione: str) -
         sicurezza = f"[wifi-security]\nkey-mgmt={'sae' if solo_wpa3 else 'wpa-psk'}\npsk={valore_keyfile(password)}\n\n"
     return identita, (f"[connection]\nid={identita}\nuuid={uuid.uuid5(uuid.NAMESPACE_DNS, identita)}\ntype=wifi\n"
                       f"autoconnect=true\ninterface-name={scheda}\n\n"
-                      f"[wifi]\nmode=infrastructure\nssid={';'.join(str(b) for b in nome.encode('utf-8'))};\n\n"
+                      f"[wifi]\nmode=infrastructure\nssid={';'.join(str(b) for b in nome.encode('utf-8'))};\n"
+                      f"{'hidden=true' + chr(10) if nascosta else ''}\n"
                       f"{sicurezza}[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n")
 
 
@@ -220,6 +235,7 @@ class Gestore:
 
     def apri(self) -> bool:
         assert self.conf
+        accendi_wifi()
         self.reti = reti_viste(self.scheda)          # prima di aprire: con il Wi-Fi aperto la scheda non cerca piu'
         try:
             scrivi_segreto(f"{RETI_NM}/{PROFILO}.nmconnection", profilo_del_gateway(self.scheda, self.conf))
@@ -375,8 +391,14 @@ class Gestore:
     # ---- prova di una rete scelta ----
 
     def prova(self, nome: str, password: str, protezione: str) -> None:
-        identita, testo = profilo_della_rete(self.scheda, nome, password, protezione)
+        nascosta = not any(r["nome"] == nome for r in self.reti)
+        identita, testo = profilo_della_rete(self.scheda, nome, password, protezione, nascosta)
         file_rete = f"{RETI_NM}/{identita}.nmconnection"
+        try:
+            with open(file_rete, encoding="utf-8") as f:
+                di_prima: Optional[str] = f.read()     # la stessa rete scelta in passato (e allora funzionava)
+        except OSError:
+            di_prima = None
         time.sleep(3 * min(ATTESE, 1))                 # il tempo di mostrare la risposta sul telefono
         self.chiudi()
         registra(f"dalla pagina: provo la rete '{nome}'")
@@ -393,11 +415,21 @@ class Gestore:
             registra(f"collegato a '{nome}': la rete resta salvata")
             self.salva_stato("collegato")
             return
-        esegui(["nmcli", "connection", "delete", "id", identita])
-        try:
-            os.remove(file_rete)
-        except OSError:
-            pass
+        salvata = "La rete non e' stata salvata."
+        if di_prima is not None and di_prima != testo:
+            # una password sbagliata scritta adesso non deve far perdere quella che c'era gia'
+            try:
+                scrivi_segreto(file_rete, di_prima)
+                esegui(["nmcli", "connection", "load", file_rete])
+                salvata = "Resta salvata quella di prima."
+            except OSError:
+                di_prima = None
+        if di_prima is None or di_prima == testo:
+            esegui(["nmcli", "connection", "delete", "id", identita])
+            try:
+                os.remove(file_rete)
+            except OSError:
+                pass
         basso = uscita.lower()
         if "secrets" in basso or "password" in basso or "802-11-wireless-security" in basso:
             motivo = "la password non e' giusta"
@@ -405,8 +437,34 @@ class Gestore:
             motivo = "la rete non si trova (nome sbagliato, troppo lontana, o solo a 5 GHz)"
         else:
             motivo = "la rete non ha risposto in tempo"
-        self.messaggio = f"Non sono riuscito a collegarmi a «{nome}»: {motivo}. La rete non e' stata salvata."
+        self.messaggio = f"Non sono riuscito a collegarmi a «{nome}»: {motivo}. {salvata}"
         registra(f"rete '{nome}' non riuscita ({motivo}): {uscita.strip()[-200:]}")
+
+    # ---- le reti che il Raspberry conosce gia' ----
+
+    def riprova_note(self) -> bool:
+        """Prova, una per una, le reti note che sono a portata. True se alla fine il Raspberry e' in rete.
+        ("nmcli device connect" non va bene: potrebbe scegliere proprio il Wi-Fi del gateway.)"""
+        accendi_wifi()
+        viste = {r["nome"] for r in reti_viste(self.scheda)}
+        for profilo, rete in reti_note():
+            if rete in viste:
+                registra(f"la rete '{rete}' e' a portata: la riprovo")
+                if esegui(["nmcli", "--wait", "30", "connection", "up", "id", profilo], attesa=45)[0] == 0:
+                    break
+        return bool(collegamenti())
+
+    def togli_avanzi(self) -> None:
+        """All'avvio: se il servizio era stato fermato di colpo con il Wi-Fi del gateway aperto, lo chiude (resterebbe
+        aperto anche con il cavo collegato, e con lui la regola che manda ogni sito alla pagina)."""
+        codice, uscita = esegui(["nmcli", "-t", "-f", "NAME,TYPE,STATE", "connection", "show", "--active"])
+        if codice == 0 and any(campi(r)[:1] == [PROFILO] for r in uscita.splitlines()):
+            registra("il Wi-Fi del gateway era rimasto aperto: lo chiudo")
+            esegui(["nmcli", "connection", "down", "id", PROFILO], attesa=30)
+        try:
+            os.remove(DNS_NM)
+        except OSError:
+            pass
 
     # ---- il giro ----
 
@@ -414,6 +472,7 @@ class Gestore:
         senza_rete_da: Optional[float] = time.time()
         ultima_riprova = time.time()
         avvisato = ""
+        self.togli_avanzi()
         while True:
             self.conf = leggi_conf()
             self.scheda = self.scheda or scheda_wifi()
@@ -443,23 +502,26 @@ class Gestore:
             elif self.aperto:
                 ora = time.time()
                 if ora - ultima_riprova >= RIPROVA_NOTE_OGNI_S and ora - self.ultima_richiesta >= FERMO_DA_S:
-                    # nessuno lo sta usando: si chiude un momento per riprovare le reti che il Raspberry conosce
-                    # ("nmcli device connect" non va bene: potrebbe scegliere proprio il Wi-Fi del gateway)
-                    self.chiudi()
-                    viste = {r["nome"] for r in reti_viste(self.scheda)}
-                    for profilo, rete in reti_note():
-                        if rete in viste:
-                            registra(f"la rete '{rete}' e' di nuovo a portata: la riprovo")
-                            if esegui(["nmcli", "--wait", "30", "connection", "up", "id", profilo], attesa=45)[0] == 0:
-                                break
-                    ultima_riprova = time.time()
-                    if not collegamenti():
-                        self.apri()        # (rilegge anche l'elenco delle reti viste, per la pagina)
-                    continue
+                    ultima_riprova = ora
+                    # (dalla 1.25.0) solo se il Raspberry conosce almeno un Wi-Fi: senza, non c'e' niente da
+                    # riprovare e il suo Wi-Fi resta aperto senza interruzioni
+                    if reti_note():
+                        # nessuno lo sta usando: si chiude un momento per riprovare le reti che conosce
+                        self.chiudi()
+                        in_rete = self.riprova_note()
+                        ultima_riprova = time.time()
+                        if not in_rete:
+                            self.apri()        # (rilegge anche l'elenco delle reti viste, per la pagina)
+                        continue
             else:
                 senza_rete_da = senza_rete_da or time.time()
                 if time.time() - senza_rete_da >= SENZA_RETE_S:
                     ultima_riprova = time.time()
+                    # (dalla 1.25.0) prima di aprire il Wi-Fi del gateway: se una rete nota e' a portata la si
+                    # riprova. Dopo qualche tentativo fallito NetworkManager aspetta minuti prima di riprovare da
+                    # solo, e con il Wi-Fi del gateway aperto la scheda non puo' piu' collegarsi a niente.
+                    if self.riprova_note():
+                        continue
                     if not self.apri():
                         senza_rete_da = time.time()        # si riprova tra qualche minuto
             time.sleep(GUARDA_OGNI_S if not self.aperto else min(GUARDA_OGNI_S, 5))
@@ -493,7 +555,20 @@ def main() -> int:
         if os.geteuid() != 0 and not RADICE:
             print("serve root", file=sys.stderr)
             return 1
-        Gestore().ciclo()
+        gestore = Gestore()
+
+        def fermati(*_):
+            raise SystemExit(0)
+        signal.signal(signal.SIGTERM, fermati)
+        try:
+            gestore.ciclo()
+        finally:
+            # (dalla 1.25.0) fermato dal sistema con il Wi-Fi del gateway aperto: lo chiude, non lo lascia acceso
+            if gestore.aperto:
+                try:
+                    gestore.chiudi()
+                except BaseException:  # noqa
+                    pass
         return 0
     if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
         print(__doc__)

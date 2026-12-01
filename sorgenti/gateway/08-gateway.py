@@ -4,6 +4,7 @@ class Ponte:
     ATTESA_VERSO_RADIO = (2.0, 8.0)
     ATTESA_VERSO_RADIO_ALLARME = (0.2, 1.5)
     SPAZIO_TRA_INVII_S = 3.0          # tra due trasmissioni del ponte, per lasciar ripetere la rete
+    TAK_RECENTE_S = 600.0             # una radio che ha mandato una posizione TAK da meno di cosi': vale quella
     RISERVA_RADIO_S = 600.0           # il credito di tempo radio si accumula al massimo per 10 minuti
     MAX_VISTE = 300                   # radio ricordate per l'elenco della pagina della rete
 
@@ -51,6 +52,7 @@ class Ponte:
         self._trasmessi = Memoria(120)              # trasmessi da noi da poco
         self._avvisati = Memoria(3600)              # avvisi "troppo grande" gia' mandati
         self._collegati_internet = Memoria(COLLEGATO_INTERNET_S)  # UID di telefoni visti via internet
+        self._ultimo_tak: Dict[int, float] = {}   # dalla 1.25.0: quando ogni radio ha mandato una posizione TAK
         self.coda_radio = CodaRadio()
         self._dal_server: "queue.Queue[bytes]" = queue.Queue(maxsize=1000)
         self._verso_server: List[Tuple[float, str, bytes, str]] = []
@@ -503,8 +505,10 @@ class Ponte:
             return None
         if not self._canale_ok(num, canale):
             return None
-        if self._info(num).get("user", {}).get("role") == "TAK":
-            # Radio abbinata ad ATAK: la posizione buona e' quella che manda ATAK (porta 78)
+        if time.time() - self._ultimo_tak.get(num, 0.0) < self.TAK_RECENTE_S:
+            # Radio abbinata a un'app TAK (ATAK, ICARO...): la posizione buona e' quella che manda l'app nei
+            # pacchetti TAK. Dalla 1.25.0 conta se quei pacchetti arrivano davvero, non il ruolo della radio: una
+            # radio in ruolo TAK la cui app manda solo la posizione normale (porta 3) prima spariva dalla mappa.
             self.contatori["scartate_doppione_tak"] += 1
             return None
         fonte = self._fonte_mesh(num, pos, canale, rx)
@@ -570,16 +574,34 @@ class Ponte:
         return fonte
 
     def _tak_v1(self, num: int, carico: bytes, canale: int, rx: float) -> Optional["Fonte"]:
+        """Pacchetto TAK vecchio formato (porta 72): quello delle app con le radio a firmware 2.7 e dei TAK_TRACKER.
+
+        Dalla 1.25.0 legge anche i testi compressi: una radio in ruolo TAK li comprime sempre prima di trasmettere,
+        e il nodo del gateway (CLIENT o CLIENT_MUTE) non li decomprime. Prima questi pacchetti andavano persi."""
         if not self._canale_ok(num, canale):
             return None
         try:
-            from meshtastic.protobuf import atak_pb2
-            pkt = atak_pb2.TAKPacket.FromString(carico)
+            pkt = classe_tak_v1().FromString(carico)
         except Exception as e:  # noqa
             self._scarta(num, "tak_illeggibile", f"pacchetto TAK (vecchio formato) non decodificabile ({e})")
             return None
+        compresso = bool(pkt.is_compressed)
+        if compresso:
+            self.contatori["tak_v1_decompressi"] += 1
+        callsign = come_arrivato = pulisci(testo_tak_v1(pkt.contact.callsign, compresso, 120), 80)
+        nome_radio = self._nome(num)
+        if compresso and callsign and len(nome_radio) > len(callsign) and nome_radio.startswith(callsign):
+            # Il firmware 2.7 spedisce i testi compressi solo fino al primo byte a zero, e un nominativo come
+            # "12-ROSSI" (cifre, trattino, maiuscole) ne ha uno quasi subito: arriva "12-". Se quello che resta e'
+            # l'inizio del nome della radio, il nominativo e' il nome della radio.
+            self.contatori["tak_v1_nome_dalla_radio"] += 1
+            callsign = pulisci(nome_radio, 80)
+        # un'app mette qui il suo identificativo TAK (ATAK anche "|" e l'identificativo del messaggio); il tracker
+        # del firmware e l'app ICARO ci mettono il nome
+        dispositivo = pulisci(testo_tak_v1(pkt.contact.device_callsign, compresso, 120), 120)
+        id_app = dispositivo.split("|", 1)[0].strip()[:80]
         if pkt.HasField("chat"):
-            self._chat_v1(num, pkt)
+            self._chat_v1(num, pkt, callsign, dispositivo, compresso, come_arrivato)
             return None
         if not pkt.HasField("pli"):
             self.contatori["tak_v1_altro"] += 1
@@ -588,57 +610,61 @@ class Ponte:
         if (pkt.pli.latitude_i == 0 and pkt.pli.longitude_i == 0) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return None
         id_radio = f"!{num:08x}"
-        in_chiaro = not pkt.is_compressed
-        utente_atak = (self._info(num).get("user", {}).get("role") == "TAK" and in_chiaro
-                       and bool(pkt.contact.device_callsign))
-        uid = pkt.contact.device_callsign.split("|", 1)[0] if utente_atak else id_radio
-        callsign = (pulisci(pkt.contact.callsign, 80) if in_chiaro else "") or self._nome(num)
-        tracker = not utente_atak
-        fonte = Fonte(tipo_fonte="tak", uid=uid, lat=lat, lon=lon,
+        ruolo_radio = self._info(num).get("user", {}).get("role")
+        # Chi e': lo dice il pacchetto, non il ruolo della radio (in ruolo TAK la radio manda il suo nome una volta
+        # al giorno: una radio nuova resterebbe a lungo "sconosciuta"). Un identificativo diverso dal nome e' quello
+        # di un'app TAK, lo stesso che usa collegata al TAK Server: un solo segnaposto per persona. Se manca o e'
+        # uguale al nome, la persona e' la radio: !xxxxxxxx, che e' anche l'identificativo con cui l'app ICARO si
+        # presenta al TAK Server.
+        con_id_suo = bool(id_app) and id_app != come_arrivato and ruolo_radio != "TAK_TRACKER"
+        tracker = ruolo_radio == "TAK_TRACKER" or (not con_id_suo and ruolo_radio != "TAK")
+        fonte = Fonte(tipo_fonte="tak", uid=id_app if con_id_suo else id_radio, lat=lat, lon=lon,
                       hae=float(pkt.pli.altitude) if abs(pkt.pli.altitude) < 999999 else NON_NOTO,
                       ce=NON_NOTO, t_fix=rx, how="m-g", geosrc="GPS", altsrc="GPS",
                       rotta=float(pkt.pli.course) if (pkt.pli.course or pkt.pli.speed) else None,
                       velocita=float(pkt.pli.speed) if (pkt.pli.course or pkt.pli.speed) else None,
-                      canale=canale, callsign=callsign,
+                      canale=canale, callsign=callsign or self._nome(num),
                       squadra=SQUADRE.get(pkt.group.team) or (self.cfg.squadra if tracker else None),
                       ruolo=RUOLI_TAK.get(pkt.group.role) or ("Team Member" if tracker else None),
-                      batteria=pkt.status.battery or None, endpoint=utente_atak, tracker=tracker)
+                      batteria=pkt.status.battery or None, endpoint=not tracker, tracker=tracker)
         self._salva_tak(num, fonte, rx)
         return fonte
 
-    def _chat_v1(self, num: int, pkt) -> None:
-        """Chat ATAK nel formato precedente (radio con firmware 2.7): convertita nel formato
-        nuovo e ricostruita con la libreria TAK, come le altre chat."""
+    def _chat_v1(self, num: int, pkt, callsign: str, dispositivo: str, compresso: bool,
+                 come_arrivato: str) -> None:
+        """Chat TAK nel formato precedente (radio con firmware 2.7): convertita nel formato nuovo e ricostruita con
+        la libreria TAK, come le altre chat. Dalla 1.25.0 anche con il testo compresso."""
         if self.sdk is None:
             return
-        if pkt.is_compressed:
-            # testo compresso dal firmware 2.7 (unishox2): illeggibile qui. Una radio 2.7 consegna
-            # anche la copia decompressa, che e' quella buona.
-            self.contatori["chat_v1_compresse"] += 1
-            return
         chat = pkt.chat
-        if chat.receipt_type or not chat.message:
+        messaggio = pulisci(testo_tak_v1(chat.message, compresso, 220), 220)
+        if chat.receipt_type or not messaggio:
             return
-        uid_mitt, _, id_msg = pkt.contact.device_callsign.partition("|")
-        uid_mitt = uid_mitt or f"!{num:08x}"
-        id_msg = id_msg or hashlib.sha256(f"{num}{chat.message}{pkt.contact.callsign}".encode()).hexdigest()[:8]
-        privata = chat.HasField("to") and bool(chat.to)
-        stanza = chat.to if privata else "All Chat Rooms"
+        if compresso:
+            self.contatori["chat_v1_decompresse"] += 1
+        uid_mitt, _, id_msg = dispositivo.partition("|")
+        uid_mitt = uid_mitt.strip()[:80]
+        if not uid_mitt or uid_mitt == come_arrivato:
+            uid_mitt = f"!{num:08x}"        # (come per le posizioni: senza un identificativo suo, e' la radio)
+        id_msg = re.sub(r"[^A-Za-z0-9_.-]", "", id_msg)[:40]
+        id_msg = id_msg or hashlib.sha256(f"{num}{messaggio}{callsign}".encode()).hexdigest()[:8]
+        a = pulisci(testo_tak_v1(chat.to, compresso, 120), 120)
+        a_nome = pulisci(testo_tak_v1(chat.to_callsign, compresso, 120), 80)
+        privata = bool(a)
+        stanza = a if privata else "All Chat Rooms"
         pb = self.sdk.pb
         nuovo = pb.TAKPacketV2(cot_type_id=pb.CotType.Value("CotType_b_t_f"),
                                how=pb.CotHow.Value("CotHow_h_g_i_g_o"),
-                               callsign=pulisci(pkt.contact.callsign, 80) or self._nome(num),
+                               callsign=callsign or self._nome(num),
                                uid=f"GeoChat.{uid_mitt}.{stanza}.{id_msg}",
                                team=pkt.group.team, role=pkt.group.role, stale_seconds=86400)
-        nuovo.chat.message = chat.message
+        nuovo.chat.message = messaggio
         nuovo.chat.to_callsign = nuovo.callsign  # nella libreria TAK qui va il mittente
         if privata:
-            nuovo.chat.to = chat.to
-            if chat.HasField("to_callsign") and chat.to_callsign:
-                nuovo.marti.dest_callsign.append(chat.to_callsign)
+            nuovo.chat.to = a
+            if a_nome:
+                nuovo.marti.dest_callsign.append(a_nome)
         self._oggetto_dalla_radio(num, nuovo, self.sdk.impronta(nuovo))
-
-    # ---- dalla radio al TAK Server: chat, segnaposti, forme... ----
 
     def _oggetto_dalla_radio(self, num: int, pkt, impronta: str) -> None:
         if impronta in self._visti_dal_server:
@@ -847,6 +873,7 @@ class Ponte:
 
     def _salva_tak(self, num: int, fonte: Fonte, rx: float) -> None:
         with self._lock:
+            self._ultimo_tak[num] = time.time()
             st = self.stato.get(num)
             if st is None:
                 st = self.stato[num] = StatoNodo(num, fonte, rx)
@@ -882,8 +909,10 @@ class Ponte:
         """
         f = st.fonte
         ponte = st.num == self.mio_num
-        if f.tipo_fonte == "tak" and not ponte and f.uid in self._collegati_internet:
-            # il telefono manda gia' la sua posizione via internet, piu' fresca di questa
+        if not ponte and f.uid in self._collegati_internet:
+            # il telefono manda gia' la sua posizione via internet, piu' fresca di questa. (Dalla 1.25.0 vale per
+            # ogni posizione arrivata dalla radio, non solo per i pacchetti TAK: l'app ICARO si presenta al TAK
+            # Server con l'identificativo della sua radio, !xxxxxxxx.)
             if not ripetizione:
                 self.contatori["scartate_collegate_via_internet"] += 1
                 log.debug("Non inoltro %s: e' collegato al TAK Server via internet", f.callsign or f.uid)

@@ -161,10 +161,7 @@ def test_chat_vecchio_formato(ponte):
                            group=atak_v1.Group(team=atak_v1.Team.Yellow, role=atak_v1.MemberRole.TeamLead),
                            chat=atak_v1.GeoChat(message="Arrivati al rifugio"))
     p._gestisci(pacchetto(A, 72, v1.SerializeToString()))
-    compressa = atak_v1.TAKPacket(is_compressed=True, contact=atak_v1.Contact(callsign="xx", device_callsign="yy"),
-                                  chat=atak_v1.GeoChat(message="illeggibile"))
-    p._gestisci(pacchetto(A, 72, compressa.SerializeToString()))
-    giri(p)
+    giri(p)       # (le chat compresse, come le trasmette davvero il firmware 2.7: tests/test_tak_v1_compresso.py)
     assert len(p.tak.una_volta) == 1
     ev = p.tak.una_volta[0]
     assert ev.get("uid") == "GeoChat.ANDROID-9.All Chat Rooms.msg1"

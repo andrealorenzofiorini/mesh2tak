@@ -702,9 +702,13 @@ class ErroreConTesto(Errore):
 
 def chiedi_aggiornamento_ponti(imp: Impostazioni, reg: dict, lavoro: dict) -> None:
     """Scrive la richiesta nella registrazione dei ponti: ognuno la vede entro 2 minuti e si aggiorna da solo."""
-    nomi = sorted(reg["ponti"]) if lavoro["nome"] == "tutti" else [lavoro["nome"]]
+    # (dalla 1.25.0) un gateway in ascolto non si aggiorna da qui: lo aggiorna il server per cui lavora
+    nomi = (sorted(n for n, p in reg["ponti"].items() if not p.get("ascolto")) if lavoro["nome"] == "tutti"
+            else [lavoro["nome"]])
     if not nomi or any(n not in reg["ponti"] for n in nomi):
         raise Errore("gateway non trovato: ricarica la pagina")
+    if any(reg["ponti"][n].get("ascolto") for n in nomi):
+        raise Errore("un gateway in ascolto non si aggiorna da questo server: lo aggiorna il server per cui lavora")
     ora = int(time.time())
     for n in nomi:
         reg["ponti"][n]["aggiorna"] = {"versione": lavoro["versione"], "chiesto": ora}

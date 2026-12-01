@@ -29,7 +29,7 @@ class Inoltro:
         self._ultimo = 0
         self._descrizione: Optional[dict] = None
         self._n_descrizione = 0
-        self._letture: Dict[str, float] = {}   # chi legge (porta di chi chiede non serve: una voce per tunnel)
+        self._letture: Dict[str, float] = {}   # l'ultima volta che qualcuno ha letto i pacchetti
         self.inoltrati = 0
         self._server: Optional[http.server.ThreadingHTTPServer] = None
 
@@ -120,9 +120,10 @@ class Inoltro:
 
                 def numero_di(nome: str, predefinito: float) -> float:
                     try:
-                        return float(q.get(nome, [predefinito])[0])
+                        n = float(q.get(nome, [predefinito])[0])
                     except ValueError:
                         return predefinito
+                    return n if -1e12 < n < 1e12 else predefinito      # (niente "inf" o "nan")
                 if u.path == "/inoltro/descrizione.json":
                     self._manda(200, inoltro.descrizione(numero_di("attesa", 0)))
                 elif u.path == "/inoltro/pacchetti":
@@ -141,6 +142,7 @@ class Inoltro:
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
+            self._server = None
         with self._cond:
             self._cond.notify_all()
 

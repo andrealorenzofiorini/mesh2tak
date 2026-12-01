@@ -1,0 +1,1709 @@
+{
+"da": "firmware Meshtastic 2.7.26 (v2.7.26.54e0d8d), src/mesh/compression/unishox2.cpp, USX_PSET_DFLT, campo di 120 byte",
+"testi": [
+{
+"testo": "12-ROSSI",
+"compresso": "94de800375ad59",
+"intero": true
+},
+{
+"testo": "05-BIANCHI",
+"compresso": "94668003d5ce73dacb",
+"intero": true
+},
+{
+"testo": "07-BIANCHI",
+"compresso": "9476d0",
+"intero": false,
+"decompresso": "30372d"
+},
+{
+"testo": "21-VERDI",
+"compresso": "95ce8003e9efab",
+"intero": true
+},
+{
+"testo": "ICARO-1234",
+"compresso": "805f33ba02d14df1cf",
+"intero": true
+},
+{
+"testo": "ANDROID-1a2b3c4d5e6f7a8b",
+"compresso": "804e75babe80b44560d159e26af37bd459",
+"intero": true
+},
+{
+"testo": "ANDROID-1a2b3c4d5e6f7a8b|3f2a9c",
+"compresso": "804e75babe80b44560d159e26af37bd458fc91447e5538",
+"intero": true
+},
+{
+"testo": "Gateway CNSAS Varese",
+"compresso": "87b4c3f79f9401ce6a74083ea76f4c",
+"intero": true
+},
+{
+"testo": "Tracker Zaino 3",
+"compresso": "846e79fb7b41ff37948b8f",
+"intero": true
+},
+{
+"testo": "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+"compresso": "91e3f2504e04f8911d39a0c0305e82c33012",
+"intero": true
+},
+{
+"testo": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+"compresso": "918fc9413813e24474e683",
+"intero": false,
+"decompresso": "33663235303465302d346638392d313164332d396130"
+},
+{
+"testo": "All Chat Rooms",
+"compresso": "84f1c20e7b4c20dd579d17",
+"intero": true
+},
+{
+"testo": "Sono al rifugio, tutto ok",
+"compresso": "86ab294f0b77f1dfdae8928ef114abec",
+"intero": true
+},
+{
+"testo": "Arrivati al rifugio",
+"compresso": "84ef77f5316a785bbf8efed745",
+"intero": true
+},
+{
+"testo": "Squadra 1 al punto 3: 2 feriti lievi, ETA 15:30!",
+"compresso": "86bf3bcf5b9453e82785e3be4522e06fd5fa0f87bb8b5c5bfab24818404a29c1be207dff",
+"intero": true
+},
+{
+"testo": "2026-11-29T15:07:00.123Z",
+"compresso": "900809a34aa1c00919",
+"intero": true
+},
+{
+"testo": "(035) 123-4567",
+"compresso": "90c00d448d159c",
+"intero": true
+},
+{
+"testo": "15:07:33",
+"compresso": "90e0a87665",
+"intero": true
+},
+{
+"testo": "https://takit.org/x",
+"compresso": "f688f1a2fd89fbb8275bf62dff17",
+"intero": true
+},
+{
+"testo": "aaaaaaaaaaaaaaaaaaaa",
+"compresso": "91601555555555555555555545",
+"intero": true
+},
+{
+"testo": "a",
+"compresso": "c9",
+"intero": true
+},
+{
+"testo": "A",
+"compresso": "8497",
+"intero": true
+},
+{
+"testo": "é",
+"compresso": "9e0549",
+"intero": true
+},
+{
+"testo": "Perché è così? Già, più giù.",
+"compresso": "8787be7b1e054a3a0ae6b47041f641ed674c24bc59c657b59c",
+"intero": false,
+"decompresso": "5065726368c3a920c3a820636f73c3ac3f204769c3a02c207069c3b9206769"
+},
+{
+"testo": "ROSSI ROSSI ROSSI ROSSI ROSSI",
+"compresso": "806eb5ab04628d1c801bad6acb",
+"intero": true
+},
+{
+"testo": "ciao ciao ciao ciao ciao ciao",
+"compresso": "f3734b9b9a4686234111",
+"intero": true
+},
+{
+"testo": "!a1b2c3d4",
+"compresso": "8fb9149436587a85",
+"intero": true
+},
+{
+"testo": "Привет, как дела",
+"compresso": "8287be42908c061bfdf2425057c8c020c97f",
+"intero": true
+},
+{
+"testo": "山岳救助",
+"compresso": "82e0618c",
+"intero": false,
+"decompresso": "e5b1b1"
+},
+{
+"testo": "🚁 in arrivo",
+"compresso": "9fc05320abc53bddfd51",
+"intero": true
+},
+{
+"testo": "VECCHIO-ATAK",
+"compresso": "807d3e79ed7405a0908090fb",
+"intero": true
+},
+{
+"testo": "ANDROID-9|msg1",
+"compresso": "804e75babe80b4543f21e75ec53f",
+"intero": true
+},
+{
+"testo": "ANDROID-9",
+"compresso": "804e75babe80b455",
+"intero": true
+},
+{
+"testo": "08-NERI",
+"compresso": "9477d006030d8597",
+"intero": true
+},
+{
+"testo": "Rifugio Campo dei Fiori",
+"compresso": "86efe3bfb5d20e67cf8a5d3b41f175bb",
+"intero": true
+},
+{
+"testo": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"compresso": "ff17f696",
+"intero": true
+},
+{
+"testo": "dmyvqgsswggaivqcqfbuvkf",
+"compresso": "f5e7e7ebf3db5af7f6f69bfafce7f3e3d77fafbf82",
+"intero": true
+},
+{
+"testo": "V",
+"compresso": "87d1",
+"intero": true
+},
+{
+"testo": "LCWGQUQMWXRNXWWCYBTCTNYTRZHHYHPVNVGVUEF",
+"compresso": "8071cfbfb7e77fcf3effdbcfef7f7e7e7d47319f31bffeddbe7b78facfaf6faeefe0",
+"intero": true
+},
+{
+"testo": "2;+_6>éò(=òòé",
+"compresso": "958f5ee31d0d",
+"intero": false,
+"decompresso": "323b2b5f36"
+},
+{
+"testo": "5ù0ì:31ç[ìç#,.7@_]>ù9\"2@60ì-174;3ì6òòéé4ù",
+"compresso": "961e05cc1d346f893a28ec0102a2febebfbfdfaec3e060781a38950963e3a83a6ea7b723d707",
+"intero": false,
+"decompresso": "35c3b930c3ac3a3331c3a75bc3acc3a7232c2e37405f5d3ec3b9392232403630c3ac2d3137343b33"
+},
+{
+"testo": "66c8A0UO0227KS",
+"compresso": "9140cd90125001dc28a2efb007d868",
+"intero": true
+},
+{
+"testo": "nq a6}fv17k@!f2||7)5|v9<ub6:.p'{o6=#e@",
+"compresso": "e7e292e8587c7d14f60fb1f03eff0563f23f3dbce0fc87d150c877f45d0db0f03d855175edf40c7c17",
+"intero": true
+},
+{
+"testo": " 10a;+!>-0",
+"compresso": "a298091e8bdc7dc68b451f",
+"intero": true
+},
+{
+"testo": "41ììN",
+"compresso": "9732",
+"intero": false,
+"decompresso": "3431"
+},
+{
+"testo": "çàéàèùòàìèçàìààòçòàèìçìçààéààééçùéùùàèà",
+"compresso": "82814e8e129210228ea41888828e1898",
+"intero": false,
+"decompresso": "c3a7c3a0c3a9c3a0c3a8c3b9c3b2c3a0c3acc3a8c3a7c3a0c3acc3a0"
+},
+{
+"testo": "a\"e{++.]21h4v6ef9[b",
+"compresso": "c88c517b97b931e0ae43b1721f4450377c8efd17",
+"intero": true
+},
+{
+"testo": "51@é_{4ò3]ò!é7&ç.à1àà*8àà17_0#ç0647ù{ìè726'",
+"compresso": "9648f83c0a91815c9c2781e0e003ee749ec3e8e84ce8f2",
+"intero": false,
+"decompresso": "353140c3a95f7b34c3b2335dc3b221c3a93726c3a72ec3a031"
+},
+{
+"testo": "ò7é7f2ìa7çc1é0è0è36ò358ùça7cùè0ìdçç",
+"compresso": "9e0591763a4f60f82b381849763a28725270283a0c1c038e8e15c677",
+"intero": false,
+"decompresso": "c3b237c3a9376632c3ac6137c3a76331c3a930c3a830c3a83336c3b2333538"
+},
+{
+"testo": "ér3bùkpm7psù2iéz9zcùòçèmm82ìéwò4élmehd7à2òàùxçuùèéjçè",
+"compresso": "9e054ecb80f4710fbf1e4bb078d1c00ac2cea1fe541ffc8210474b01fc79f25dec010221fe3dce125c9d2438f2fb745d8e936008494867f1fc752ee08494407f1fa090807f",
+"intero": true
+},
+{
+"testo": "NA172813S81QYL1EIZ5073LYI4ZMA624JW",
+"compresso": "8611d1d0b9409868bbc807e07c8705200c2c3fcb23b7",
+"intero": false,
+"decompresso": "4e4131373238313353383151594c3145495a353037"
+},
+{
+"testo": "ùéçìèòààçùèìçàùèàùòçèèèçèìùòèùéè",
+"compresso": "828172a0840a8814a4",
+"intero": false,
+"decompresso": "c3b9c3a9c3a7c3acc3a8c3b2c3a0"
+},
+{
+"testo": "01696382985104260229432052850560513666850126184002419513",
+"compresso": "9164802d2c70530a2084c04528640a50a0ac0a26ccd0a024c308",
+"intero": false,
+"decompresso": "3031363936333832393835313034323630323239343332303532383530353630353133363636383530313236313834"
+},
+{
+"testo": "216a4d9693df42a1e48182fa6c343ac5fbf6a91f99",
+"compresso": "9162c42d49b2d27be8543c90305f4d868758bf7ed523f325",
+"intero": true
+},
+{
+"testo": "63aT7eR7384d69IT21",
+"compresso": "975c0484176061b228dce135a42c20ae7f",
+"intero": true
+},
+{
+"testo": "42016798760283212486084411",
+"compresso": "9160c8402cf30ec050642490c1088225",
+"intero": true
+},
+{
+"testo": "6òèé4ìé5ò9àè44à37ààèì9ù7270çòà59é2é1ç60à74à1ì",
+"compresso": "97400a0592500feb90040687fac384d0025208fd73c9d238ec",
+"intero": false,
+"decompresso": "36c3b2c3a8c3a934c3acc3a935c3b239c3a0c3a83434c3a03337"
+},
+{
+"testo": "5bfbaa305c5dbb0ea9f88dfaaa",
+"compresso": "9160cb7f75460b8bb761d53f11bf5545",
+"intero": true
+},
+{
+"testo": "LVìEòPTòECTOèòKòVFùTIèYèìOèçèURCSXPAùàìèDTùGVùàJùPèéçZQU",
+"compresso": "8701f4781580ce0c1e020e",
+"intero": false,
+"decompresso": "4c56c3ac45c3b25054"
+},
+{
+"testo": "?{,#SX%:VT=LTV-KEAPC*NBGVLOK QJU_-WTTV,:[R!&;-,}J>@V",
+"compresso": "8fb0a245f41a0fe2f91b0fa082f60e0203e8b401f6e7c7203e4033d7b7d715f6083f03f43b8c1683dc20203e890d8ec363ee3e87a2d12161fa343e03e8",
+"intero": true
+},
+{
+"testo": "çùéòèçéòçùçççèìùìùçòèùòççòàòéçòçùìùéçéèòèììèèòòèèìàòèèòèèéàé",
+"compresso": "82814e24a012948204129624a4",
+"intero": false,
+"decompresso": "c3a7c3b9c3a9c3b2c3a8c3a7c3a9c3b2c3a7c3b9c3a7"
+},
+{
+"testo": "ùàèçùèéçùùèçìèìè",
+"compresso": "828172b2108224a2028424",
+"intero": false,
+"decompresso": "c3b9c3a0c3a8c3a7c3b9c3a8c3a9c3a7c3b9"
+},
+{
+"testo": "è5é",
+"compresso": "9e054161c07f",
+"intero": true
+},
+{
+"testo": "\".àùì_}çò%éçèé/$:. ç$ò à,ò ç;/] é+è",
+"compresso": "884c140a0194dfcc7e5a285febe525080407f5bfd7c7e6ffdf217ebe02fe52fe12f92ff3d7eb7f9e3e02fd7ba0fe",
+"intero": true
+},
+{
+"testo": "dS20ùòQé3DééNOU2ì1SafCéfECòìKà6SF8Xìéàcè2bHWàfòèùe2cèVCàXQ0ù",
+"compresso": "f41a2b800502e51ff01f87492e",
+"intero": false,
+"decompresso": "64533230c3b9c3b251c3a9"
+},
+{
+"testo": "sd!bgl6&t8*f a",
+"compresso": "eba1f7f5edc1743e820bb8f90f8525",
+"intero": true
+},
+{
+"testo": ".#1>>è:",
+"compresso": "932fa291a1a3c0a81b",
+"intero": true
+},
+{
+"testo": "a3450c6a107b4",
+"compresso": "9153468a18d420f685",
+"intero": true
+},
+{
+"testo": "> -.>+&}\")@&'@./-[=%{'#(:*(={/#)!!?#!%%%%?>*= (+",
+"compresso": "8d22d131a2f71f42c42f23e07d0f61f04cb65a1d97b17c8a1ec5f45e06c7c9782f6145b2fa2f23ee3ee3ec5f43ee5f25f25f25f23ec343e4bd91782f72",
+"intero": true
+},
+{
+"testo": "çòJéNQRàéùPèèòOòìRNVPç",
+"compresso": "82814e17f80fd3a48607e06c12484887e03c0251",
+"intero": false,
+"decompresso": "c3a7c3b24ac3a94e5152c3a0c3a9c3b950c3a8"
+},
+{
+"testo": "2fòò7éòùèàìdfeaçè9d4396àòìçé6c31ì",
+"compresso": "9587c02816401faec00924241d452033f4506ff52280fe8a29d43964812464502fd140d86207",
+"intero": true
+},
+{
+"testo": "&>.--*$,!>@@;*/<)>}%%[&}*&)&_//-+}})]](]->=:.{,_@{:-",
+"compresso": "8fa1a265a2d0f92f8243ee343e07c0f43e4b6325e468597c97c8ec7d0b1f23e8bc8fa182d96cb45ee2c59791e0782f03c16868bd86c98a24303e050d968b",
+"intero": true
+},
+{
+"testo": "871042053692854003738818285841492106757893025412240278",
+"compresso": "916450e20840a6d250a8",
+"intero": false,
+"decompresso": "383731303432303533363932383534"
+},
+{
+"testo": "8bdEHìòìçc",
+"compresso": "9770f5d030ec0a056032322fe392",
+"intero": true
+},
+{
+"testo": "EMDQSJDJTUYFDACYTXURGPMXGHIRFIZUAXNLZFQYFNXCW",
+"compresso": "803f3d7e6bf7afd8eff24741fb59f31fddf7ede3cff7b76bdfc5fff79fece3ffe3f3e7e33fb9f7",
+"intero": true
+},
+{
+"testo": "T578130882C55QL7XIX8E552K9NJ",
+"compresso": "8411d42bc09844162a87e0705d803f82c3f88e86395483eca80303f4",
+"intero": true
+},
+{
+"testo": "ìààòòìçèùéçòéìòçèçìàòùìèçòà",
+"compresso": "82815898",
+"intero": false,
+"decompresso": "c3acc3a0"
+},
+{
+"testo": "iobd z-)t8uh",
+"compresso": "dd7ae97f968bcc1770efd8",
+"intero": true
+},
+{
+"testo": "(<'-6%9 4@43'@_74 @\"8{5@$1<724_*_:2_@%6='0+'5$1?10-=-597-",
+"compresso": "978191ec5a2ebe6bd723e39e07b0f818edcfa1f02771583e3e2467b5f2303e4606ec607c7cf5ec3da3dc7b67c48fb4c6bdb595db5f",
+"intero": true
+},
+{
+"testo": "uè08pùvb7ìòeìéhìù0ç2ùùxèùçc3yì2wé8p6ox7ùe08ç9rpàò",
+"compresso": "f73c0a828ee1e0e23f5e8bb0024d06fc3048c87f8ec080c37f50752b",
+"intero": false,
+"decompresso": "75c3a8303870c3b9766237c3acc3b265c3acc3a968c3acc3b930c3a732"
+},
+{
+"testo": "_ébéiçdvçùù#[jeù/òò$éè;ò, *ò>oa&àày'<émféuìè*à#,=àg",
+"compresso": "8c1e054fa38059d0bafa04",
+"intero": false,
+"decompresso": "5fc3a962c3a969c3a76476"
+},
+{
+"testo": "usgadhypbkujiiflpmugscagowzajftnkbgirbjcbfxcjbkldx",
+"compresso": "f7d7b4f5dbe7c7afbeffb77f1c78f3dfdb5ccfb57bffcfefc467dfaf6bdfafde7d7c7f73fbebef8ebf8b",
+"intero": true
+},
+{
+"testo": "|i",
+"compresso": "8fcd97",
+"intero": true
+},
+{
+"testo": "7ms70v",
+"compresso": "9760f3a2ed01f4",
+"intero": true
+},
+{
+"testo": "WmNhgkoNDcCdiDpT",
+"compresso": "87bf90cededf74181d721cf561d78082",
+"intero": true
+},
+{
+"testo": "SLURM75HT87251UM12AE3UP697WB3B3LH9YCI67MVRMB8UM671P57N15",
+"compresso": "806b8efbf205db",
+"intero": false,
+"decompresso": "534c55524d37"
+},
+{
+"testo": "z<bùoòòegà/èn]piùçò@èò>èbmnjr,ççàv\"*-uòùré}$#\"rk?",
+"compresso": "ff8cfa3c0b9a048e01f87ec7522d9c23078f160845482ff3e1282bf3495f8f5e73f76481208023fe3e841f25aee08481ff1b3a80b2f82fa137f63ec5",
+"intero": true
+},
+{
+"testo": "JJMG",
+"compresso": "87e87e8790f6",
+"intero": true
+},
+{
+"testo": "=b j}(g:[(|,%!]:nmys<r=y\"+ew/\"n:#|bs,,{;&ic%/cvzbnb",
+"compresso": "97b7a5fa2cbc7b0d8ecbc0fc922f91f71e06f3cfce86765edf2217bbf72d898365f43f3eb44890a1e87d5f25f25be7ebffd67a",
+"intero": true
+},
+{
+"testo": "eà",
+"compresso": "b3c0a0",
+"intero": true
+},
+{
+"testo": "eakszatcllcagfrtdzjgmenhbxbcbmetrosydpfenngqpogkxujquijzsa",
+"compresso": "b9fbd7fcc73c71ccfb7c6e3afffdf6f2f3b7afef5cfaf2e375af9ebc7c3ccf6fcf15edf7fddff7f3bdfeffea4b",
+"intero": true
+},
+{
+"testo": "GNNEIAZDQO",
+"compresso": "807b663b9ffebf28",
+"intero": true
+},
+{
+"testo": "6éj9è0ffqìyççuçhè9wàà6fh9òèi04",
+"compresso": "974781521fa5474180f8f8fc3827c824500fc77380763809507b8248",
+"intero": false,
+"decompresso": "36c3a96a39c3a830666671c3ac79c3a7c3a775c3a768c3a83977c3a0"
+},
+{
+"testo": "d26lz128x4794b26z7424m6s31v74534n28e2pm334l7fg785e50m795653d",
+"compresso": "f457d071fe537dc3f88a34794b26ff2edcdf21e4ba0d17121f45db9ce390c2280a38bc792e38e4382ec1f1ec4513c2f2879228de5594f4",
+"intero": true
+},
+{
+"testo": "8646518385802719827478035846389845604930184945755573",
+"compresso": "916410c8ca3070b004e3304e8f",
+"intero": false,
+"decompresso": "383634363531383338353830323731393832373437"
+},
+{
+"testo": "BahzHqNUb3cUFVUbAuE7QkgeTiD7Mb2a4gqBxkf3u36CcVcpqOoeurKjbaoU",
+"compresso": "87a9edfe1dbf0303bfa2e0390ee1f01f41dfd04f7065d803f3efd98458745d803c91416549edf81ebfbefe0b80ee5c7401cf21f5cf8fc0aa7df61f7fbea683b9",
+"intero": true
+},
+{
+"testo": "òéòìéòììùççìèàòèççéììççìùùéòàèçìçéàìèéùéèùççèòòçàùààèìùèìùèà",
+"compresso": "82816492128dfb14",
+"intero": false,
+"decompresso": "c3b2c3a9c3b2c3acc3a9c3b2c3ac"
+},
+{
+"testo": "éòn8tlé114èòìì7ùéegiìòò1d9jù29ég6q5àìàçx79ù2ò6çìùgçf2wàà",
+"compresso": "82815213f8c2ee11c1d24a67900482148c01faec",
+"intero": false,
+"decompresso": "c3a9c3b26e38746cc3a9313134c3a8c3b2c3acc3ac37"
+},
+{
+"testo": "7eD35Ua20I8Y6709T709FH0N6N08c05aX78M451c2224E2e3",
+"compresso": "976061d171801de4ae",
+"intero": false,
+"decompresso": "3765443335556132"
+},
+{
+"testo": "inoebkpgrwzqsxvshggirgpdbzdhpbzxotg",
+"compresso": "de53f5f7e3db7effff9afefad76f6f6bdfb78ebd7ff5dbc7afffea8f62",
+"intero": true
+},
+{
+"testo": "59ù7ç966òéùé59ù04ì865àù5ì",
+"compresso": "9651e05cf63a9575d0020b491050fd651c42393a6f7eb001260cfeb0e9bf",
+"intero": true
+},
+{
+"testo": "71456945759655382921117577975036439448",
+"compresso": "91624e28ad28aeb2caa70524222eaef2ea06c8728905",
+"intero": true
+},
+{
+"testo": "jtyeuavkfkszggsmmdnfbzvsekdcrmrscfjdiplwn",
+"compresso": "fec7cbef3f5f7f1f7afff6f6d79f3d67c7afffad3fbeb9df9deb9f8fdeafc71ef8",
+"intero": true
+},
+{
+"testo": " ",
+"compresso": "a2",
+"intero": true
+},
+{
+"testo": "2a\"-\"&xsr.&d0h@i\"3",
+"compresso": "9584885a107d7f6b64c7d74501d87c5885c7",
+"intero": true
+},
+{
+"testo": "fyhg81my9x6bbjz1hr",
+"compresso": "fc7cf6f62ef21e7e4a83f8ba0f5ebf7fca43b6cb",
+"intero": true
+},
+{
+"testo": "gncgmo",
+"compresso": "fb673ede68",
+"intero": true
+},
+{
+"testo": "41730818463313789735591870105888",
+"compresso": "9161882e610308c6626f12e6ab230e020b1105",
+"intero": true
+},
+{
+"testo": "3!14,<G86@05557L]4*[PH77-7|D",
+"compresso": "9703ef3ca1900f62efd0f88cccec01c0f05c8f91d80780ec5dbb6bb0fc8074",
+"intero": true
+},
+{
+"testo": "ùèù",
+"compresso": "828172a223",
+"intero": true
+},
+{
+"testo": "HDUFWQZATSSTQKXUKIPTCGQDEWCOBCLQXWIIKSUPVMSJMFZMXLYR",
+"compresso": "8076ebbfc7bfe7fcc6b51f9f7fddfeefc473edf9d3f7e6bd73c7e7f7bddfdebbf8faf3afdf3f1ffe7fb8f9d9",
+"intero": true
+},
+{
+"testo": "7087ììùòà1ààé1ìùàà2é99448é64ù9çà7àèè9ç5çà85à17ùçòèèèì8é7è1ìò",
+"compresso": "9768efd80140ac",
+"intero": false,
+"decompresso": "37303837c3ac"
+},
+{
+"testo": "àùùùçèà",
+"compresso": "82814032",
+"intero": false,
+"decompresso": "c3a0c3b9"
+},
+{
+"testo": "LNBCIXZXCJKECZVQFL",
+"compresso": "80719eb9bfefffee7f7edf3fff5f9f1c17",
+"intero": true
+},
+{
+"testo": "027",
+"compresso": "945f6f",
+"intero": true
+},
+{
+"testo": "){)&) &{<']:?$\");++%<.';:$,<\"== $%(_'/@*_!$[{).'!(']+[*",
+"compresso": "979145e47d17943e850c8f61e06c7d8be042f23d17b97b97c8c931ec3d0d97c121910bd8bd917c17c978181ec5b1f03e4607dcbe07628bc931ec3ee5e07b0f05ee3b1f25",
+"intero": true
+},
+{
+"testo": "167309}9!72|*__4!'452)*#3%1%63}197=",
+"compresso": "94f5db88a1743efdac7e47c8c0c723ee3db9cbf23e7eb8f99f9eb81735dbdb",
+"intero": true
+},
+{
+"testo": "éàèòè@èéììèà_+|ìèà $>!ùèàùçò>àè>&'{<éçç%ì''!ìè<",
+"compresso": "82815292101495f9f0",
+"intero": false,
+"decompresso": "c3a9c3a0c3a8c3b2c3a840"
+},
+{
+"testo": "4782ZB8927",
+"compresso": "973dbbd807f87a2ef57dbf",
+"intero": true
+},
+{
+"testo": "512393032576330375017726967725291073903405756612331570",
+"compresso": "91644a24726064aec6606ea02ee4d2cee4a5220e720680aeacc24662ae05",
+"intero": true
+},
+{
+"testo": "md6td9lr4fnczoix2z4215bup4p",
+"compresso": "f9e8ba08e8a838d9721f19cffd5ff1587f9142842b7dfc1721e0",
+"intero": true
+},
+{
+"testo": "@@à|èà{òé%*,]ìçì:?)?ìé #çà*/]çç?òìò%àùç(,à",
+"compresso": "8f81f0781403f2082123f284927f5f3f9f3fdf9e",
+"intero": false,
+"decompresso": "4040c3a07cc3a8c3a07bc3b2c3a9252a2c"
+},
+{
+"testo": "f//g@i' /i?az+|my;fov}uh'v}s:=dz=mq]mqaubaa\"[e_przx+by]lj&",
+"compresso": "fc16cb7ec3e2c7b22dd8fb4ff97b8fcf9f91ebe2be85f7ec3dbe85e86cbdbaff2f6f3f83c79fc9efea6441db18f1bfffe2f7f5f23c71fa3e8b",
+"intero": true
+},
+{
+"testo": "GLHTIAVJIXQFZBSXYDEIQSTALILXHYKTODFKG",
+"compresso": "807b71da2e7ebf6ffbf3e3ffd6bfbe7a77f9a89e2f8feedf3f715d7c7dfb17",
+"intero": true
+},
+{
+"testo": "<|:=c+_",
+"compresso": "8c8fc8d97b725ee305",
+"intero": true
+},
+{
+"testo": "= _46{g/y*8q!(01y0=8q1_g{%{'p==zs3",
+"compresso": "97b2182e7a141ec5bf91f25dc3f07dcbc14487c947b770fc29180f6145f2287b782f62f6ffd171",
+"intero": true
+},
+{
+"testo": "Q5HX2e0fQWaTKP6EeM7N9ZSUN6OPDceY2BK1f8ZQT9J3f65fR6FJcA",
+"compresso": "87e1600760fe2280b83c3f03de4203ec3c17400d8792ec0185401fe1a0ee185d",
+"intero": false,
+"decompresso": "5135485832653066515761544b503645654d374e395a53554e"
+},
+{
+"testo": "=éà?|()}é,}èì_ìçç@{[\"#çà_{+ò}ìèàà:çììçéò+[àà.é!*",
+"compresso": "97b02815293f9f6fcfcfebc7ebcfe584ff7e5a0827e6",
+"intero": false,
+"decompresso": "3dc3a9c3a03f7c28297dc3a92c7dc3a8c3ac"
+},
+{
+"testo": "g0x80BBOuuNTSaMN27b850XQ0723JWmgUk7Md7Z59U70qn6xb6s",
+"compresso": "fb1407f11d0405d8577ee18101a90f21845113dc2807f07e1476be",
+"intero": false,
+"decompresso": "673078383042424f75754e5453614d4e3237623835305851303732"
+},
+{
+"testo": "073303030424687774778569512208075",
+"compresso": "9161a0e6606060848d0eee8ef0ad2a2441",
+"intero": false,
+"decompresso": "3037333330333033303432343638373737343737383536393531323230"
+},
+{
+"testo": "sRvCOQVfzOEXmAFAoXsYDqqYSjZWjBZBSGAWabz",
+"compresso": "e837f41c8507e07d7c7f85030fef2121f01341fda0f90ebf3f03e435fa1fe1effa01ebffd6bda7dc27d7f9",
+"intero": true
+},
+{
+"testo": "8CW5@_c=C]O4:R%77ZV5)-A5$008",
+"compresso": "97700e43dcb07c0c0725ec1c8f0145c8d806cbe4bb76",
+"intero": false,
+"decompresso": "38435735405f633d435d4f343a52253737"
+},
+{
+"testo": "0e 6",
+"compresso": "940345d7",
+"intero": true
+},
+{
+"testo": "edas+a]sg)|)qu_hpsjd$'g x[&:|_d#cy)[+eeaem;.epj",
+"compresso": "bea745ef23c6bd8bc8fc979fcee31dbc6bf7a2f81edecbf8763e86c7e463a2fae7e4bc8ecbdc8a0eeaef23d137e3f4",
+"intero": true
+},
+{
+"testo": "òùfMéBà",
+"compresso": "8281640ff8f80f27500f4749",
+"intero": true
+},
+{
+"testo": "1716474601653958083518371725029",
+"compresso": "916162e2c8e8c02ca72b0106a306e2e4a052",
+"intero": true
+},
+{
+"testo": "tihqssqkzee",
+"compresso": "c5f6fcd6bf3effdb",
+"intero": true
+},
+{
+"testo": "pééxsçç0àéèùòvv8y",
+"compresso": "f80502a403f1fda048401fa8",
+"intero": false,
+"decompresso": "70c3a9c3a97873c3a7c3a730"
+},
+{
+"testo": "èUGéàìMZKEìòQùù",
+"compresso": "9e0540770f604029219f80f21fe1f60c10",
+"intero": false,
+"decompresso": "c3a85547c3a9c3a0c3ac4d5a4b45"
+},
+{
+"testo": "[$Q.I*<=RTGSLN?Y(&P.RSJ",
+"compresso": "8ecbe03f09858f9192f6",
+"intero": false,
+"decompresso": "5b24512e492a3c3d"
+},
+{
+"testo": "uwbpqsswrncqofxyflzplawjwfiwurovhfrr",
+"compresso": "f7f7f5e3f35af7de73f95f1fdf3f1c7ff8e27dff7dfe2fdfbeebebb7c6f6",
+"intero": true
+},
+{
+"testo": "71dà58à67èq4qànk77sò4è67o8à69ù8òn67héu52xà0ç0v",
+"compresso": "97690e8f0280b3b9c03aec7080fc2e43f0e919f65dbb068e245c9d2baec145dce91d51c67b9d1c30baec1d8e93dcb2c3f8e925070780fa",
+"intero": true
+},
+{
+"testo": "23658514883353252996162026143191",
+"compresso": "9161846cb0a291066a64a532c2c404c2863225",
+"intero": true
+},
+{
+"testo": "%mrJpq;LCrzHC+Px\"tsK=Eo+F=GG[",
+"compresso": "97cf9d87ef8fc1e8380e77fe1d8392f70f1fc24683ecbd81d17b87c17b07b07b0ecb",
+"intero": true
+},
+{
+"testo": "èòSIìììLàJùSçNìSOVQ",
+"compresso": "82815015f80d058246",
+"intero": false,
+"decompresso": "c3a8c3b25349c3ac"
+},
+{
+"testo": "éàd&?+èùhé",
+"compresso": "82815293f8e87d0fb17b820811fc763a81",
+"intero": true
+},
+{
+"testo": "#5;è[ù4é1b&ì*f'àà5-f",
+"compresso": "97d160f4781503b388f275090f43e8e063e7e07b024c",
+"intero": false,
+"decompresso": "23353bc3a85bc3b934c3a9316226c3ac2a6627c3a0"
+},
+{
+"testo": "PBOCDYCHSLDTSOBUNDQRA",
+"compresso": "8078f55cf5f3cf6d71d46abd77cebf3725",
+"intero": true
+},
+{
+"testo": "R'|ApUKOWQZjSlrg@i<-+{JK}baM=",
+"compresso": "86c7b0fc84f8",
+"intero": false,
+"decompresso": "52277c4170"
+},
+{
+"testo": "YVXTBXLIGUOWIVNWESLDUTZWKMVPXHUOCUUFQNVHQFKRCGMADSNICEZZ",
+"compresso": "807cfd7f47afee2fdbbd7bdfd67bbd71d778fff7fbf3f5e3fbb77ae7bf7f8fccfaedf9f1f7be7dbccf5acbe5ffff97",
+"intero": true
+},
+{
+"testo": "00U67W344Pfc5",
+"compresso": "94400772ebb007b971cf201e3e392c",
+"intero": true
+},
+{
+"testo": "[$}|.]&:''&]![],</?",
+"compresso": "8ecbe058fc931e07d0d8f61ec3e8781f71d8f0487fc7d8",
+"intero": true
+},
+{
+"testo": "8136467597435291801",
+"compresso": "915f026c8ceb2e86a523",
+"intero": false,
+"decompresso": "38313336343637353937343335323931"
+},
+{
+"testo": "oaevoshgoyecdcmelsxwqbvlhtriedlppeijrzdiwsdhvjgguntcwsshxpmm",
+"compresso": "d4bfaad76f6af92283b373cbe35fdeff9ebeb8ed1bb7d71e3c3bfddfff57efaebb7d7efb7b77c8e7df5aedfde3cf92",
+"intero": true
+},
+{
+"testo": "77@d2-|0a11|l;8y8fwr9<|,9(xj7;+731 zu=6&3}3s5iz3#t>*a9517",
+"compresso": "976ec3e03a2bd0fc914014223f21c0f45dc3e4bb87c7beca8647e55780fefd2ec3d7bf6e27d07ff72f62e87d702f80d1605ff971f410343e64ab27b7",
+"intero": true
+},
+{
+"testo": "_800?./2?53c75b448468b91a",
+"compresso": "8c177881f67bb1f622b14f1d6d1211a2e46b",
+"intero": true
+},
+{
+"testo": "NS33S60LSCDQ5GB5T6NK",
+"compresso": "86068b8e",
+"intero": false,
+"decompresso": "4e5333"
+},
+{
+"testo": "ìééàòéèààùèàééà",
+"compresso": "82815886",
+"intero": false,
+"decompresso": "c3acc3a9"
+},
+{
+"testo": "wwipsvxvwfcqamyggatflrqukvjvcljrwpebrguciknlztja",
+"compresso": "fbfbdf8d7d7f7d7bfc73f93e7e7dbda63e38dfe77fbfafdfae78fddfbf87eb7eddf9bfbce3fe3f64",
+"intero": true
+},
+{
+"testo": "ngkùèèòòibòéòùtxteùèçéìùçàluujèàèonsx",
+"compresso": "e7b7d828172a2001401f8bf4080124241ff11fd0c1",
+"intero": false,
+"decompresso": "6e676bc3b9c3a8c3a8c3b2c3b26962c3b2c3a9c3b2c3b974787465"
+},
+{
+"testo": "cnGksvWCVxGTKGmftnccGzyWWbBFptpVohMOGlBmfdicZHInlQmIDqmOhF",
+"compresso": "f381edf7afa0f70e43ebf83d8203ec3dbcfc4673c87b7ffc87b87bfa0f41f1e23c07d5760f2141edc07af3f1d5f21fe1d82f380fcf2161d7e790aec1f0",
+"intero": true
+},
+{
+"testo": "v+!>u<cyxw[o/j>wyom/>r=h,col:s/=@s",
+"compresso": "fd17b8fb8d7719e7e7fbdc7745bfd1af7f9af25b1ad97b7625cd7037a2d97b0f8d17",
+"intero": true
+},
+{
+"testo": "3r0lbdfk6j21fbab",
+"compresso": "9701b280e3d75f1f65d07e914443f756",
+"intero": true
+},
+{
+"testo": "123TRAOd270bID842H2",
+"compresso": "94df",
+"intero": false,
+"decompresso": "3132"
+},
+{
+"testo": "19156123",
+"compresso": "94d4e7537c7f",
+"intero": true
+},
+{
+"testo": " qy(m$kgz",
+"compresso": "afcf92f1e4be3efdbfcb",
+"intero": true
+},
+{
+"testo": "5315ù7-àì{:à&44àè @1é8ò3à05ìçù@9é1ì",
+"compresso": "96713878173db4",
+"intero": false,
+"decompresso": "35333135c3b9372d"
+},
+{
+"testo": "xwvloluzthxbdbvutrynivxubmeubn",
+"compresso": "ff7bfd715c77ff8edfdebaf5f5de37f397f5fddfd797dfd617",
+"intero": true
+},
+{
+"testo": "84132460199354381268908779759059558",
+"compresso": "9161f082648c03326a87024d1210ef2eb20b2ab0",
+"intero": true
+},
+{
+"testo": "HUFèòèùMèééZìàòùèçGçìéòTòàòEXèéGCìç",
+"compresso": "8760ee1f",
+"intero": false,
+"decompresso": "4855"
+},
+{
+"testo": "zv",
+"compresso": "fffd17",
+"intero": true
+},
+{
+"testo": "GOOìè3P425ù9U5Cà9éì7ççèàYé99ùà7ì98ù72XHè1",
+"compresso": "87b050502815889fae",
+"intero": false,
+"decompresso": "474f4fc3acc3a8"
+},
+{
+"testo": "42de8737",
+"compresso": "914885bd0e6e",
+"intero": true
+},
+{
+"testo": "àè}eìàòùn&gé/)%pj[à*}&çù",
+"compresso": "82814011f97f86081130481ff183ebd8ea05b2f25f3e3f4767491f22c7d020712f",
+"intero": true
+},
+{
+"testo": "05a45edca",
+"compresso": "914a0b48bdb945",
+"intero": true
+},
+{
+"testo": "GPAL1à82M4èùRGà9NV87ìD4Tç29ççùJ376G93P4",
+"compresso": "87b078090e0a4f0283bd80792e4010408fe0361ec7592a",
+"intero": false,
+"decompresso": "4750414c31c3a038324d34c3a8c3b95247c3a039"
+},
+{
+"testo": "jéuèèo((+àv:}àà*$òzì]à=pòèqò.ìm!ò|@f",
+"compresso": "fe9e054f7048201f8a2f05e0bdce91f4362c10",
+"intero": false,
+"decompresso": "6ac3a975c3a8c3a86f28282bc3a0763a7d"
+},
+{
+"testo": "c6659797650580059e02eb6d561544093e48dce8224c545e28164b0b2",
+"compresso": "9164b8ccb2f2eca0b0",
+"intero": false,
+"decompresso": "63363635393739373635303538"
+},
+{
+"testo": "òèùìé",
+"compresso": "82816494229a87",
+"intero": true
+},
+{
+"testo": "VFOYQIMHPJRLGICZTWMRUEAMMUFGDTMXAWV",
+"compresso": "807d7c57cfe5f9ede3f77c7b5f3ff1efe77ddcf9f3dfe3dba8f3fd3eff45",
+"intero": true
+},
+{
+"testo": "6c74aa988ad2ef530a49",
+"compresso": "91600d8e9553115a5dea614925",
+"intero": true
+},
+{
+"testo": "hi8le08ostty4aht9pga958l43le5y5ckv4c5fj8xm",
+"compresso": "f6b2ee1c328ee15a88f92e427b415078f62282a56382e780e19607c96073f7f4450262ffe9770fef25",
+"intero": true
+},
+{
+"testo": "83ò63a7ì51òc491è9é4à51e3ì3",
+"compresso": "977e0f02c88a063a73a3649c188a0c4913a551c0793a49140a3c670ce3",
+"intero": true
+},
+{
+"testo": "bcrj,r_<58xa$ ohd)9\"(ceud!,b'/h=o].as#>e02&#vkxb",
+"compresso": "fae77fa4b6303259dc3fa4be1576e8bc9509e0397dfa1f725e87b16fb17b50f04e745f434ca2c7d7d07d7dff7a",
+"intero": true
+},
+{
+"testo": "83",
+"compresso": "977e3f",
+"intero": true
+},
+{
+"testo": "dRV97O6S0Bfa2LMeTC9fUQTMONaK3QcDf5AD",
+"compresso": "f41b0fa2aec0145d",
+"intero": false,
+"decompresso": "64525639374f"
+},
+{
+"testo": "#sx[?tz?:h(kfv{$?'fon{-&?%{+>\"?+opsron[n",
+"compresso": "97d6bf8763ed1fe3ec37d8bc7dfc7d0a2f81f61edf15828b43e87d8be4517b8d083ec5ef5e35bac1de17",
+"intero": true
+},
+{
+"testo": "097556274625877904218",
+"compresso": "9160212eaac4e8c4b0ef208430",
+"intero": true
+},
+{
+"testo": ")RA78[:",
+"compresso": "9790d84976ee3b1b",
+"intero": true
+},
+{
+"testo": "LCdgqkWxZxoeVkGkVQeowcmxf",
+"compresso": "8701cf5edf9f61effc1fffd4c3ebec3dbec3e83f1d7bf3e7fbe0",
+"intero": true
+},
+{
+"testo": "èiùçùùxdòjùbèè",
+"compresso": "9e054582115212",
+"intero": false,
+"decompresso": "c3a869c3b9c3a7c3b9"
+},
+{
+"testo": "331dad9d5d",
+"compresso": "914c663b5b3aba",
+"intero": true
+},
+{
+"testo": "1833023",
+"compresso": "94f7e388be3f",
+"intero": true
+},
+{
+"testo": "70aeaoqe1fjrx0ktj7loeflafv4kff7ac7boagfnee196zu9ffv2pq1",
+"compresso": "9142e15d55f8ca43e3f77fc501f71fa5d838a7f1c4fc7d1721f6451ffbd63dd4fb7c61143dc32dffdca83e3e3e8ac3c7e14f",
+"intero": true
+},
+{
+"testo": "2a4IhbuFs2",
+"compresso": "9584972017dbd770f8d15f",
+"intero": true
+},
+{
+"testo": "d=a0+.[",
+"compresso": "f45ed251eec77f",
+"intero": true
+}
+],
+"rovinati": [
+[
+"94de800375ad51",
+"31322d524f53534f"
+],
+[
+"94668043d5ce73dacb",
+"30352d22a7b265616869"
+],
+[
+"805f33ba02d14df5cf",
+"494341524f2d31323634"
+],
+[
+"804e75ba",
+"414e44524f"
+],
+[
+"904e75babe80b44560d159e26af37bd458fc91447e5538",
+"306562372d30612d33655432302d316132623363346435653666376138627c336632613963"
+],
+[
+"87b4c3f79f9401ce6a74083ea7",
+"4761746577617920434e534153205661"
+],
+[
+"84",
+""
+],
+[
+"91e3f2504e04f8911d39a0c0305e82c3",
+"33463235303445302d344638392d313144332d394130432d303330354538324333"
+],
+[
+"84f1c20e7b4c20d9579d17",
+"416c6c2043686174205239292d"
+],
+[
+"86af294f0b77f1dfdae8928ef114abec",
+"53696e6f20616c207269667567696f2c20747574746f206f6b"
+],
+[
+"84ef77f7316a785bbf8efed745",
+"417272696b61746920616c207269667567696f"
+],
+[
+"86bf3bcf5b9453e82785e3be4522e06fd5fa0f87bb8b5c5bfab24818404a29c1be20",
+"53717561647261203120616c2070756e746f20333a203220666572697469206c696576692c204554412031353a3330"
+],
+[
+"90e0",
+""
+],
+[
+"8787be7b1e054a3a0ae6b47041f6",
+"5065726368c3a920c3a820636f73c3ac3f"
+],
+[
+"806eb5ab04628d1c801b",
+"524f53534920524f53534920524f53534920524f5353492052"
+],
+[
+"8fb9149436587e85",
+"216131623263336634"
+],
+[
+"82e8618c",
+"4e8f"
+],
+[
+"804e35babe80b455",
+"414e45a983a984a89c"
+],
+[
+"94f7d006030d8597",
+"31382d4e455249"
+],
+[
+"86efe3bf95d20e67cf8a5d3b41f175bb",
+"526966756d20642043616d706f206465692046696f7269"
+],
+[
+"f5e7e7ebf3db5af7f6f6",
+"646d797671677373776767"
+],
+[
+"958f5e",
+"323b"
+],
+[
+"961e05cc1d346f893a28ec0102a2febebfbfdfaec3e060781a38950963e3",
+"35c3b930c3ac3a3331c3a75bc3acc3a7232c2e37405f5d3ec3b939223240"
+],
+[
+"e7e292e8587c7d14f60fb1f03eff0563f23f3dbce4fc87d150c877f45d0db0f03d855175edf40c7c17",
+"6e712061367d667631376b402166327c7c372935312576393c7562363a2e70277b6f363d236540"
+],
+[
+"82814e8e129210228ea41889828e1898",
+"c3a7c3a0c3a9c3a0c3a8c3b9c3b2c3a0c3acc3a8e19984e199b5"
+],
+[
+"9648f83c0a91815c9c2781e0e003ee749ec3e8e8",
+"353140c3a95f7b34c3b2335dc3b221c3a93726"
+],
+[
+"9e0591763a4f60f82b381849763a28725270283a0c1c038e",
+"c3b237c3a9376632c3ac6137c3a76331c3a930c3a830c3a833"
+],
+[
+"9162c42d49b2d27be8543c90305f4d868758",
+"32313661346439363933646634326131653438313832666136633334336163"
+],
+[
+"975c0484176061b228dde135a42c20ae7f",
+"363361543765523737383464363949543231"
+],
+[
+"97400a0592500feb90040687fac384d0025a08fd73c9d238ec",
+"36c3b2c3a8c3a934c3acc3a935c3b239c398c3a03434c3983337"
+],
+[
+"9160cb",
+"35"
+],
+[
+"8701f478",
+"4c56"
+],
+[
+"8fb0a245f41a0ff2f91b0fa082f60e0203e8b401f6e7c7203e4033d7b7d715f6083f03f43b8c1683dc20203e890d8ec363ee3e87a2d12161fa343e03e8",
+"3f7b2c23535a253a56543d4c54562d4b454150432a4e4247564c4f4b20514a555f2d575454562c3a5b5221263b2d2c7d4a3e4056"
+],
+[
+"82814e24a012949204129624a4",
+"c3a7c3b9c3a9c3b2c3a8c39fc3a1c3aac39fc3b1c39f"
+],
+[
+"828172b2108224",
+"c3b9c3a0c3a8c3a7c3b9"
+],
+[
+"f4",
+"64"
+],
+[
+"932fa291a1a3c0a8",
+"2e23313e3ec3a8"
+],
+[
+"9153",
+""
+],
+[
+"9587c02816401faec00924241d452033f4506ff52280fe",
+"3266c3b2c3b237c3a9c3b2c3b9c3a8c3a0c3ac64666561c3a7c3a8"
+],
+[
+"916450e20840a6",
+"383731303432303533"
+],
+[
+"9670f5d030ec0a056032322fe392",
+"35332e2d366548c3acc3b2c3acc3a763"
+],
+[
+"803f3d7e6bf7aed8eff24741fb59f31fddf7ede3cff7b76bdfc5fff79fece3ffe3f3e7e33fb9f7",
+"454d4451534a44484e454951410d0a6a6f6e797478757267706d786768697266697a7561786e6c7a667179666e786377"
+],
+[
+"8411d42bc09844162a87e4705d803f82c3f88e86395483eca80303f4",
+"5435373831333038383243353551746c3758495838453535324b394e4a"
+],
+[
+"8281",
+""
+],
+[
+"f73c0a828ee1e0e23f5e8bb0024d06fc3048",
+"75c3a8303870c3b9766237c3acc3b265"
+],
+[
+"f7d7b4f5dbe7c7afbeffb77f1c78f3dfdb5ccfb57bffcfefc467dfaf6bdfafde7d7c7f73fb",
+"7573676164687970626b756a6969666c706d7567736361676f777a616a66746e6b62676972626a63626678636a"
+],
+[
+"9760e3a2ed01f4",
+"376c64373076"
+],
+[
+"806b8efbf285db",
+"534c55524dc097"
+],
+[
+"b3c0",
+"65"
+],
+[
+"b9fbd7fcc73c71ccfb7c6e3afffdf6f2f3b7afef5cfaf2e3",
+"65616b737a6174636c6c636167667274647a6a676d656e6862786263626d6574"
+],
+[
+"807b663b9ffe",
+"474e4e4549415a"
+],
+[
+"87a9edfe1dbf0303bfa2e0390ee1f01f41dfd04b7065d803f3efd98458745d803c91416549edf81ebfbefe0b80ee5c7401cf21f5cf8fc0aa7df61f7fbea683b9",
+"4261687a48714e55623363554656556241656574"
+],
+[
+"8281",
+""
+],
+[
+"82815213f8c2ee11c1d24a67",
+"c3a9c3b26e38746cc3a93131"
+],
+[
+"9651e05cf63a9575d0020b491050fd651c42393a6f7eb001260efeb0e9bf",
+"3539c3b937c3a7393636c3b2c3a9c3b9c3a93539c3b93034c3ac383635c3a0c3bd35c3b0"
+],
+[
+"91624e28ad28aeb2caa7",
+"373134353639343537353936353533"
+],
+[
+"9584885a107d7f6b64c7",
+"3261222d22267873722e"
+],
+[
+"fc7cf6f62ef21e7a4a83f8ba0f5ebf7fca43b6cb",
+"6679686738316d6420206f583662626a7a316872"
+],
+[
+"9703ef3ca1900f",
+"332131342c3c"
+],
+[
+"8281",
+""
+],
+[
+"8076ebbfc7bfe7fcc6",
+"4844554657515a4154"
+],
+[
+"9768efd801408c",
+"37303837c38c"
+],
+[
+"80719eb9bfefffee7f7e",
+"4c4e424349585a58434a"
+],
+[
+"945b6f",
+"30322e2e2e"
+],
+[
+"979145e47d17943e850c8f61e06c7d8be042f23d17b97b97c8c931ec3d",
+"297b29262920267b3c275d3a3f2422293b2b2b253c2e27"
+],
+[
+"8281529210",
+"c3a9c3a0c3a8"
+],
+[
+"9164",
+""
+],
+[
+"f9e8ba08e8a838d9721f19cffd5ff1587d9142842b7dfc1721e0",
+"6d64367464396c7234666e637a6f6978326b343231356275703470"
+],
+[
+"fc16cb7ec3e2c7b22dd8fb4ff97b8fcf9f91ebe2be85f7ec3dbe85e86cbdbaff2f6f3f83c79fc9efea6441db18f1bfffe2fff5f23c71fa3e8b",
+"662f2f67406927202f693f617a2b7c6d793b666f767d756827767d733a3d647a3d6d715d6d716175626161225b655f70727a78"
+],
+[
+"807b71da2e7ebf6ffbf3e3ffd6bfbe7a77f9a8",
+"474c48544941564a495851465a42535859444549515354"
+],
+[
+"97b2182e7a141ec5bf91f25dc3f07dcbc144",
+"3d205f34367b672f792a3871212830"
+],
+[
+"87e1600760fe2280b8",
+"513548583265"
+],
+[
+"97b02815293f9f6fcfcfebc7eacfe584ff7e5a0827e6",
+"3dc3a9c3a03f7c2832f5b6949d252e2c742e6d"
+],
+[
+"9161a0e6607060848d0eee8ef0ad2a2441",
+"3037333330333833303432343638373737343737383536393531323230"
+],
+[
+"840345d7",
+"54452036"
+],
+[
+"c5f6",
+"746968"
+],
+[
+"f80502a403f1fda048481fa8",
+"70c3a9c3a97873c3a7c3a730"
+],
+[
+"f7f7f5e3f35af7de73f95f1fdf3f1c",
+"7577627071737377726e63716f66787966"
+],
+[
+"97690e8f0280b3b9c13aec7080fc2e43f0e919f65dbb068e245c9d2baec145dce91d51c67b9d1c30baec1d8e93dcb2c3f8e925070780fa",
+"373164c3a03538c3a43637c3ac713471c3a46e6b373773c3b634c3ac36376f38c3a43639c3bd38c3b66e363768c3ad75353278c3a430c3ab3076"
+],
+[
+"9161846cb0a291066a64a532c2c404ca863225",
+"3233363538353134383833333533323532393936313632303236353433313931"
+],
+[
+"97d160",
+"2335"
+],
+[
+"807cfd7f47afee2fdbbd7bdfd67bbd71d770fff7fbf3f5e3fbb77ae7bf7f8fccfaedf9f1f7be7dbccf5acbe5ffff97",
+"5956585442584c4947554f5749564e5745534c44557a776b6d76707868756f63757566716e766871666b7263676d6164736e6963657a7a"
+],
+[
+"94400772ebb007b971cf201e3e",
+"30305536375733343450"
+],
+[
+"8ecbe058fc931e07d0d8f61ec3e8701f71d8f0487fc7d8",
+"5b247d7c2e5d263a2727260a45755b5d2c3c2f3f"
+],
+[
+"915f026e8ceb2e86a523",
+"38313337343637353937343335323931"
+],
+[
+"976e",
+"37"
+],
+[
+"86069b8e",
+"4e53656574"
+],
+[
+"fbfbdf8d7d7f7d7bfc73f93e7e7dbda63e38dfe77fbfafdfae78fd",
+"777769707376787677666371616d7967676174666c7271756b766a76636c6a"
+],
+[
+"f381edf7afa0f70e43ebf83d8203ec3dbcfc4673c87b7ffc87b87bfa0f41f1e23c07d5760f2141edc072f3f1d5f21fe1d82f380fcf2161d7e790aec1f0",
+"636e476b73765743567847544b476d66746e6363477a795757624246707470566f684d4f476c43656e71656f69635a48496e6c516d4944716d4f6846"
+],
+[
+"97",
+""
+],
+[
+"94d4e75b7c7f",
+"31393135362f2e33"
+],
+[
+"96713878173df4",
+"35333135c3b9382d"
+],
+[
+"9161f082648c13326a87024d1210ef2eb20b2ab0",
+"3834313332343630393939333534333831323638393038373739373539303539353538"
+],
+[
+"8720ee1f",
+"4345697465"
+],
+[
+"914885bd0c6e",
+"3432646538363337"
+],
+[
+"82814011f97f86081130481ff183ebd8ea05b2f25f3e3f4767491f22c7d02071af",
+"c3a0c3a87d65c3acc3a0c3b2c3b96e2667c3a92f2925706a5bc3a02a7d26c3a7c481"
+],
+[
+"91",
+""
+],
+[
+"fe9e054f7048",
+"6ac3a975"
+],
+[
+"8281649422",
+"c3b2c3a8c3b9"
+],
+[
+"977e0f02c88a063a73a3649c188a0c49",
+"3833c3b236336137c3ac3531c3b2633439"
+],
+[
+"97763f",
+"382e"
+],
+[
+"f41b",
+"6452"
+],
+[
+"97d6bf8763ed1f",
+"2373785b3f74"
+],
+[
+"9160212eaac4e8c4b0ef",
+"303937353536323734363235383737"
+],
+[
+"9e054582",
+"c3a869"
+],
+[
+"94f3e388be3f",
+"31342833303233"
+],
+[
+"50554bb022d9e275a199",
+"6f4f6f616569"
+],
+[
+"e4ce557962",
+"6e61616e6f6f6d65"
+],
+[
+"0aef270b1dbae5afce85d27366",
+"7b7561c08b5b656f63652071647d6f20656169"
+],
+[
+"abccc68962f9213720aadc3580fcdacd706b57549644560e81298733",
+"20696e6e6e65202c6e2079316338322d313565657465206e456d69206e736c6d69206e736c"
+],
+[
+"a0d33dd709ff72ca1a",
+"2053658990617a656165302e2c"
+],
+[
+"ed154186c47390d7fd7f8f",
+"72203930"
+],
+[
+"83c687fa4eff4a70ed6dc1035b691bd7a468f8d6bfe6",
+"456e6520223a2061bf816f20616ebe96656574313664612d30382d33375432623a36393a30642e317073737a61"
+],
+[
+"83b67d1436c50433f6f6343b16a2e97ea95a7f748704b1",
+"4569656ab3697b546533a6482d74696f206a20612073656b6f200a2269"
+],
+[
+"cd1c0d91d96b",
+"616fc08365"
+],
+[
+"86056bd28f5512c60d0d87935b174f4c",
+"4e4f73622074626f7461655f"
+],
+[
+"51fe09d7f26c044f",
+"6f204173782065652222"
+],
+[
+"3b7438f0ffed26df83c14a",
+"6569656f0a656e2e732065656570c68a"
+],
+[
+"e1802233487ce0b4",
+"6e"
+],
+[
+"5bfb3c629b7cb2fdf0230fcb13728c60ae",
+"69656bd9a9696563653a2f2f7022655169227261202265516922726f"
+],
+[
+"61200b72a6df02c24fc75decf20d9f9b",
+"6e2c494541e0b7bee0b883e18292e3b989e390a5e39180e391bf"
+],
+[
+"4a18dbbd05db89",
+"61205f726569734969657461"
+],
+[
+"cebce225",
+"61736d6e202c"
+],
+[
+"0af94d1815b87702fe56be159335de3018495c810a",
+"7b792065207b792065202072746569747d7920736620692e"
+],
+[
+"9fc180fa0446115d906da7daf465e0e4f1b8d595c459b010d9ae",
+"f18588b454746e633833366433656437613332663037323738727473693230303232303032"
+],
+[
+"f60beffd0dd9e77a9bcbc7c7f56b26edb1256ee24078c01b0839a1d5",
+"6849757874656569e0bcb569e0bcb5"
+],
+[
+"92a5b2d49b3bb64104",
+"2c6f20722d61"
+],
+[
+"4329c9e53acac36cfaa5ca48",
+"7465313531342c2e39353935"
+],
+[
+"656cb11a39c2e2c8e8abe50c548c",
+"6e6f72352c"
+],
+[
+"5fcc348f09755f9309c3e3354c9f2980f46182",
+"697974652020ca9d20696d"
+],
+[
+"69d3190f111f2af5885a557dc676e7275e15c16bdf1e66206b20",
+"73656f653c507474792069736e207d20206f69753c7265616e6173702069742d776e656e6e6e2045206e74"
+],
+[
+"61e1a74e93d7",
+"6ece8e6173206573"
+],
+[
+"570f14026b1b170691f0ca08c96dce306025c77e62a7e75a4768a5",
+"6f6c656e2074bf95bfb0c087c08de0a585e0a4a0e0a4a4e0a480b58dce99ce9d9ba6f090b1b5f0959e87f0959f82f0959ebd"
+],
+[
+"a39df5fc081981e30a",
+"20c0bb6478c181c0a1bfa9"
+],
+[
+"7913cf92a2e2744a7fb2",
+"6d226d6d3933312d2c31"
+],
+[
+"b1a0",
+"653e"
+],
+[
+"f4d9cd11d0e66af9",
+"646565c0b420c0b161616f6963"
+],
+[
+"0de1",
+"3a6e"
+],
+[
+"8d3ea8a1806ddfd73c93f413edfbbfd17481592ad0f3b1a12c",
+"3e65646f302e5265697663632e6241676a726a7d6f209a964a88e0b39a"
+],
+[
+"3ee84c6a",
+"657520226e6520"
+],
+[
+"5d68adc19661c24ac2561978e63e2c7cde2d19c5cba40b",
+"696f73322e30"
+],
+[
+"adb3c9ded71aae7dfe62b8ce01abba361e1e42b35f94d33d467f489722",
+"207265e0a89e736c736f637779746f6c6e6c452069696f2069696f"
+],
+[
+"035788f0",
+"4520696e20"
+],
+[
+"e08939ef71c5015f162ca684b206ff",
+"6e22202065617569746c6f"
+],
+[
+"63f3f4ea4d3568dbe2934b6b3eb1a2d54104",
+"6e656d76656f61"
+],
+[
+"281d16f96b7e",
+"20740d0a2f63652072"
+],
+[
+"49704d29c05fc78fc0b2067a96166931a6179afe7c109535e408e5ae",
+"61332e2c2c31352078e0a0a0206e743c64616549"
+],
+[
+"64",
+"6e"
+],
+[
+"447edaebb68a",
+"74746a6920646873"
+],
+[
+"45547db85f62dc135aa8bbb6058d436325d83a191c95c9ab9a",
+"746f6f746b6574206b7d65742e20736f7469696965"
+],
+[
+"e921864fa9a4d19352",
+"7320205f652e64616f2065202e64616f2065202061"
+],
+[
+"47893999112b62",
+"747061c0b3326965"
+],
+[
+"c3b29b73bb4d766b44543f0dd311f1cd1a1ebc970fe9243a7a49ea3d78f5",
+"74656931322e312f322c2e2c372e2c2d376531626136323365333961"
+],
+[
+"01c9cf3392321e7af1b6c6329f453eb908",
+""
+],
+[
+"48e43ee88480",
+"610a746575203030"
+],
+[
+"5b097cbda35f78b3a60694db719e6952ef7bc839f1b0ac1c",
+"6965416563657220"
+],
+[
+"0eb998b55aa5955783bcbb",
+"0d0a63617469206f736f206e6f6f696e5b6e6969"
+],
+[
+"52152049605e440ff5516e",
+"6f207b61"
+],
+[
+"db2dd69a768c9f75a006efe130b58c291e61b0",
+"69652f6f7365206569206f73652065692075207345454946bf9fbeb4bf8cbebabfb6"
+],
+[
+"56500a",
+"6f6e6f2220"
+],
+[
+"399847431bb35398eb553ddabef6f74e952415bfea3b65",
+"6561617420bfbd3a69"
+],
+[
+"720a5e7fd02def2c",
+"63e0b08f20e0b486"
+],
+[
+"c5ba98e16b8555c1963e639d823563538c243467e9758908",
+"7469656f61746c20736c206f6f6c"
+],
+[
+"f630ecca33",
+"68"
+],
+[
+"266894d43b12299ede739c3c84cf3e5fe0309a2593d550784fe30e381a",
+"2065"
+],
+[
+"27223f7dca353842d372da3efb",
+"206561226577726120"
+]
+],
+"come": "tests/dati/banco_unishox2.cpp e tests/dati/genera_unishox2.py (servono i sorgenti del firmware e g++)"
+}

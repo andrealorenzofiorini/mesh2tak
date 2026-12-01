@@ -144,6 +144,10 @@ class Impianto:
                 return x.status, x.read().decode(), dict(x.headers)
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode(), dict(e.headers)
+        except OSError:
+            # la pagina non risponde (ancora): il Wi-Fi del gateway risulta aperto un attimo prima che parta la
+            # pagina, e mentre si chiude. Chi aspetta riprova.
+            return 0, "", {}
 
     def aperto(self):
         return ["mesh2tak-configura", "802-11-wireless"] in self.leggi()["attivi"]
@@ -186,6 +190,10 @@ def test_senza_rete_apre_il_suo_wifi_e_la_pagina(impianto):
     assert stat.S_IMODE(profilo.stat().st_mode) == 0o600
     assert "mode=ap" in testo and "ssid=Gateway-Prova" in testo and "psk=abcd-efgh-jk" in testo
     assert "method=shared" in testo and "autoconnect=false" in testo
+    # dalla 1.25.0: solo WPA2 con AES, e la scheda Wi-Fi viene accesa prima di usarla (su un Raspberry preparato solo
+    # con il cavo puo' essere bloccata)
+    assert "key-mgmt=wpa-psk\nproto=rsn;\npairwise=ccmp;\ngroup=ccmp;\n" in testo
+    assert ["radio", "wifi", "on"] in impianto.leggi()["chiamate"]
     assert aspetta(lambda: impianto.chiedi()[0] == 200)
     codice, pagina, intestazioni = impianto.chiedi()
     # reti: la piu' forte prima, una riga per nome, senza quelle senza nome
@@ -273,7 +281,8 @@ def test_se_nessuno_lo_usa_riprova_le_reti_note(impianto):
     impianto.scrivi(note=["Lontana", "Rifugio"])
     impianto.avvia()
     assert aspetta(impianto.aperto)
-    assert aspetta(lambda: "la rete 'Rifugio' e' di nuovo a portata" in impianto.registro(), 30), impianto.registro()
+    assert aspetta(lambda: impianto.registro().count("la rete 'Rifugio' e' a portata: la riprovo") >= 2, 30), \
+        impianto.registro()
     assert aspetta(impianto.aperto), "non riuscita: il Wi-Fi del gateway si riapre"
     # il router e' tornato (un file a parte: lo stato lo riscrive anche il nmcli finto, mentre gira)
     open(str(impianto.stato_nm) + ".torna", "w").close()
@@ -307,3 +316,69 @@ def test_il_comando_mostra_nome_e_password(impianto):
     r = subprocess.run([sys.executable, "-I", PROGRAMMA], env=impianto.ambiente, capture_output=True, text=True)
     assert r.returncode == 0 and "Gateway-Prova" in r.stdout and "abcd-efgh-jk" in r.stdout
     assert "senza rete" in r.stdout
+
+
+# ---- dalla 1.25.0 ----
+
+def test_rete_nota_a_portata_si_riprova_prima_di_aprire_il_wifi_del_gateway(impianto):
+    """Il router si e' riacceso: il Raspberry ci torna da solo, senza far comparire il suo Wi-Fi."""
+    impianto.scrivi(note=["Rifugio"])
+    open(str(impianto.stato_nm) + ".torna", "w").close()
+    impianto.avvia()
+    assert aspetta(lambda: ["Rifugio", "802-11-wireless"] in impianto.leggi()["attivi"]), impianto.registro()
+    time.sleep(1)
+    assert "aperto il Wi-Fi" not in impianto.registro() and not impianto.aperto()
+
+
+def test_rete_scritta_a_mano_si_cerca_anche_se_nascosta(impianto):
+    impianto.avvia()
+    assert aspetta(lambda: impianto.aperto() and impianto.chiedi()[0] == 200)
+    cartella = impianto.radice / "etc/NetworkManager/system-connections"
+    impianto.chiedi("/collega", {"gettone": gettone(impianto.chiedi()[1]), "rete": "", "altra": "Rifugio2",
+                                 "password": "password1"})
+    visti = []
+    assert aspetta(lambda: visti.extend(f.read_text() for f in cartella.glob("mesh2tak-wifi-*")) or visti)
+    assert "hidden=true" in visti[0]
+    # una rete dell'elenco invece no
+    assert aspetta(lambda: impianto.aperto() and impianto.chiedi()[0] == 200), impianto.registro()
+    impianto.chiedi("/collega", {"gettone": gettone(impianto.chiedi()[1]), "rete": "Rifugio", "altra": "",
+                                 "password": "password1"})
+    assert aspetta(lambda: "collegato a 'Rifugio'" in impianto.registro()), impianto.registro()
+    [file_rete] = cartella.glob("mesh2tak-wifi-*")
+    assert "hidden" not in file_rete.read_text()
+
+
+def test_password_sbagliata_non_fa_perdere_la_rete_salvata_prima(impianto):
+    import uuid
+    cartella = impianto.radice / "etc/NetworkManager/system-connections"
+    cartella.mkdir(parents=True)
+    di_prima = cartella / ("mesh2tak-wifi-" + uuid.uuid5(uuid.NAMESPACE_DNS, "Rifugio").hex[:12] + ".nmconnection")
+    di_prima.write_text("[connection]\nid=prima\n[wifi]\nssid=82;\n[wifi-security]\npsk=password-vecchia\n")
+    impianto.avvia()
+    assert aspetta(lambda: impianto.aperto() and impianto.chiedi()[0] == 200)
+    impianto.chiedi("/collega", {"gettone": gettone(impianto.chiedi()[1]), "rete": "Rifugio", "altra": "",
+                                 "password": "sbagliata1"})
+    assert aspetta(lambda: "Resta salvata quella di prima" in impianto.chiedi()[1]), impianto.registro()
+    assert "psk=password-vecchia" in di_prima.read_text() and stat.S_IMODE(di_prima.stat().st_mode) == 0o600
+    assert impianto.leggi()["cancellate"] == []
+
+
+def test_fermato_dal_sistema_chiude_il_suo_wifi(impianto):
+    impianto.avvia()
+    assert aspetta(impianto.aperto), impianto.registro()
+    dns = impianto.radice / "etc/NetworkManager/dnsmasq-shared.d/mesh2tak-configura.conf"
+    assert dns.exists()
+    impianto.ferma()                       # come "systemctl stop": SIGTERM
+    assert not impianto.aperto() and not dns.exists(), impianto.registro()
+
+
+def test_all_avvio_chiude_il_wifi_rimasto_aperto(impianto):
+    """Fermato di colpo con il suo Wi-Fi aperto, poi e' tornato il cavo: al riavvio non deve restare aperto."""
+    impianto.scrivi(attivi=[["mesh2tak-configura", "802-11-wireless"]])
+    dns = impianto.radice / "etc/NetworkManager/dnsmasq-shared.d/mesh2tak-configura.conf"
+    dns.parent.mkdir(parents=True)
+    dns.write_text("address=/#/10.42.0.1\n")
+    open(str(impianto.stato_nm) + ".cavo", "w").close()
+    impianto.avvia()
+    assert aspetta(lambda: "era rimasto aperto" in impianto.registro()), impianto.registro()
+    assert aspetta(lambda: not impianto.aperto() and not dns.exists())

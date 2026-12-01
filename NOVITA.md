@@ -3,6 +3,18 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.25.0
+
+- **Le app TAK con radio a firmware 2.7 (ATAK con il plugin Meshtastic, ICARO) ora arrivano al TAK Server.** Una radio in ruolo TAK comprime nomi e chat prima di trasmettere; il gateway buttava quei pacchetti come illeggibili, quindi posizioni e chat mandate in radio da quelle app non comparivano. Ora li legge. Vale anche per i tracker (ruolo TAK_TRACKER).
+- Chi è, lo dice il pacchetto e non più il ruolo della radio: un'app che manda il suo identificativo TAK esce con quello (un solo segnaposto, da internet o dalla radio); senza, la persona è la sua radio (`!xxxxxxxx`), che è l'identificativo con cui l'app ICARO si presenta al TAK Server. Non serve più aspettare che la radio mandi il suo nome (in ruolo TAK lo fa una volta al giorno).
+- Limite del firmware 2.7, non del gateway: un nominativo come «12-ROSSI» in radio arriva tagliato («12-»). Se la radio si chiama come la persona, il gateway usa il nome della radio; altrimenti resta tagliato. Con i pacchetti TAK nuovi (porta 78) il problema non c'è.
+- Una radio in ruolo TAK la cui app manda solo la posizione normale non sparisce più dalla mappa: la posizione normale si scarta solo se dalla stessa radio è arrivata una posizione TAK negli ultimi dieci minuti.
+- Chi è collegato al TAK Server via internet non viene ripetuto dalla radio, qualunque sia il tipo di pacchetto arrivato (prima valeva solo per i pacchetti TAK).
+- Ripetitori: in «Gestisci da lontano» la pagina avvisa se una radio ha «Che cosa ripete» su CORE_PORTNUMS_ONLY. Con il firmware 2.7 succede da solo scegliendo il ruolo Router, e in quella modalità il ripetitore non ripete i pacchetti TAK, in nessuna delle due direzioni: va messo LOCAL_ONLY.
+- Wi-Fi del gateway: accende la scheda Wi-Fi se era spenta (succede sui Raspberry preparati solo con il cavo); prima di aprire il suo Wi-Fi riprova le reti note che vede, così un router riacceso viene ritrovato subito; il suo Wi-Fi usa solo WPA2 con AES; si chiude da solo quando il servizio viene fermato; una rete scritta a mano viene cercata anche se nascosta; una password sbagliata non fa perdere quella salvata prima per la stessa rete; se il Raspberry non conosce nessun Wi-Fi, il suo resta aperto senza le interruzioni ogni cinque minuti.
+- Gateway in ascolto (inoltro verso altri server): sul server che ascolta la scheda non propone più aggiornamenti o controlli del Raspberry, che non lo riguardano; sul gateway, se la copia verso altri server è stata chiesta ma non parte, la scheda dice perché.
+- Per avere tutto questo servono la 1.25.0 sul gateway e, per le novità della pagina, sul server. Sul Raspberry non cambia niente della radio.
+
 ## 1.24.0
 
 - **Wi-Fi del gateway**: se il Raspberry resta senza rete per qualche minuto (né cavo né un Wi-Fi che conosce), apre un suo Wi-Fi, «Gateway-NOME». Ci si collega con il telefono e si apre una pagina con le reti viste dal Raspberry: si sceglie la rete, si scrive la password, e il gateway si collega. Serve per portare un gateway in un posto nuovo senza cavo, schermo o tastiera.

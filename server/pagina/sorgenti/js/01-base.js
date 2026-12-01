@@ -244,8 +244,13 @@ function giorno(ts) {
 const PROTEZIONI = {watchdog: "riavvio automatico se si blocca", aggiornamenti: "aggiornamenti di sicurezza ogni notte",
                     registri: "registri limitati"};
 
-function fattiRaspberry(dl, d) {
+function fattiRaspberry(dl, d, p) {
   const sis = d.sistema;
+  if (p && p.ascolto) {
+    // dalla 1.25.0: di un gateway in ascolto qui arrivano solo i pacchetti; il Raspberry lo segue il suo server
+    fatto(dl, "Raspberry", "lo gestisce il server per cui lavora: qui arrivano solo i pacchetti della radio");
+    return;
+  }
   if (!sis) {
     fatto(dl, "Raspberry", "aggiorna il gateway alla 1.7 per vedere certificato, corrente e protezioni", "attenzione");
     return;
@@ -403,6 +408,10 @@ function disegnaPonte(p) {
     capo.append(el("p", "spiega", "Manda una copia dei pacchetti anche a: " + d.inoltro.server.map((x) =>
       String(x.rete || "").replace(/^https:\/\//, "") + (x.collegato ? " (collegato)" : " (non collegato)")).join(", ") + "."));
   }
+  if (d && d.inoltro && d.inoltro.errore) {
+    // dalla 1.25.0: chiesto con --inoltro ma non partito; il lavoro di sempre del gateway non ne risente
+    capo.append(el("p", "spiega", "La copia dei pacchetti verso altri server è spenta: " + String(d.inoltro.errore) + "."));
+  }
   if (v.riprova && gestione) {
     const r = el("button", "bottone secondario piccolo riprova", "Riprova l'installazione");
     r.type = "button";
@@ -434,7 +443,7 @@ function disegnaPonte(p) {
     const finestra = d.ora - (d.conteggi_dal || d.avviato);
     fatto(tutti, !Number.isFinite(finestra) ? "Contatori" : finestra < 90 ? "Nell'ultimo minuto" : (finestra >= 3600 ? "Nell'ultima ora" : "Negli ultimi " + durata(finestra)), (c.inoltrate || 0) + " posizioni al TAK Server, " + (c.radio_al_server || 0) + " messaggi dalla radio, " + (c.radio_trasmessi || 0) + " alle radio");
     fatto(tutti, "Programma", "mesh2tak " + (d.versione || "?") + ", acceso da " + durata(d.ora - d.avviato));
-    fattiRaspberry(tutti, d);
+    fattiRaspberry(tutti, d, p);
     const dl = el("dl", "fatti");
     for (const x of tutti.voci) {
       (FATTI_IN_VISTA.has(x.firstChild.textContent) || x.className ? dl : altri).append(x);

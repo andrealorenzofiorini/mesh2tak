@@ -10,7 +10,9 @@ function confronta(a, b) {
 }
 
 function versioniPonti() {
-  return elenco.map(p => {
+  // (un gateway in ascolto, dalla 1.23.0, non si aggiorna da qui: lo aggiorna il server per cui lavora, e il
+  // programma che ne converte i pacchetti e' quello di questo server)
+  return elenco.filter(p => !p.ascolto).map(p => {
     const st = stati.get(p.nome), d = st && st.dati, sis = d && d.sistema;
     return {nome: p.nome, versione: d ? d.versione : null, aggiornabile: !!(sis && sis.aggiornabile),
             aggiornamento: sis ? sis.aggiornamento : null};

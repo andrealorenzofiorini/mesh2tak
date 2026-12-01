@@ -25,8 +25,11 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
         "icone": ponte.icone.stato(),
         # dalla 1.23.0: gli altri server a cui il gateway inoltra una copia dei pacchetti (None: nessuno) e, sul
         # server, il gateway di cui questo programma converte i pacchetti (solo ascolto)
-        "inoltro": None if inoltro is None else dict(inoltro.stato(), errore=cfg.inoltro_errore or None,
-                                                     server=[t.stato() for t in tunnel_inoltro or []]),
+        # (dalla 1.25.0 anche quando e' stato chiesto ma non e' partito: la pagina della rete dice perche')
+        "inoltro": (dict(inoltro.stato(), errore=None, server=[t.stato() for t in tunnel_inoltro or []])
+                    if inoltro is not None else
+                    {"porta": cfg.inoltro_porta, "pacchetti": 0, "letto": 0, "errore": cfg.inoltro_errore,
+                     "server": []} if cfg.inoltro_errore else None),
         "ascolto": cfg.collegamento.startswith("inoltro:"),
         # dalla 1.13.0: quelle che si cambiano dalla pagina della rete ("Gestisci il Raspberry")
         "impostazioni": {"squadra": cfg.squadra, "validita_min": cfg.validita_min,
@@ -305,7 +308,20 @@ def main(argv=None) -> int:
                      "non si comanda ne' il gateway ne' la radio)", ", ".join(cfg.inoltro_reti))
         except Exception as e:  # noqa
             log.error("Inoltro verso altri server non avviato (%s): il gateway lavora lo stesso", e)
-            ponte.inoltro = None
+            # (dalla 1.25.0) niente a meta': quello che era gia' partito si ferma, e lo stato dice "nessun inoltro"
+            for t in tunnel_inoltro:
+                try:
+                    t.ferma()
+                except Exception:  # noqa
+                    pass
+            tunnel_inoltro = []
+            if inoltro is not None:
+                try:
+                    inoltro.ferma()
+                except Exception:  # noqa
+                    pass
+            inoltro = ponte.inoltro = None
+            cfg.inoltro_errore = f"non avviato: {e}"
     avviato = time.time()
     sistema: Optional[Sistema] = None
     if not solo_ascolto:
