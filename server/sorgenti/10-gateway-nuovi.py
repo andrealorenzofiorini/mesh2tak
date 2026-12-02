@@ -246,21 +246,20 @@ def riprova_installazione(imp: Impostazioni, reg: dict, lavoro: dict) -> None:
 
 def aggiungi_ponte(imp: Impostazioni, reg: dict, nome: str, chiave: str, impronta: str, ignora_dns: bool = False,
                    cambio_chiave: bool = True, installa: Optional[dict] = None, da: str = "",
-                   ascolto: bool = False) -> None:
+                   ascolto: bool = False, conversione: bool = False) -> None:
     """Registra (o aggiorna) un ponte: DNS, utente SSH, pagina, Caddy, Authentik, registrazione. Con installa
     (ponte nuovo dalla 1.10.0) prepara anche la configurazione che il Raspberry scarica per installarsi. Con ascolto
-    (dalla 1.23.0) il gateway lavora per un altro server e qui manda solo i pacchetti, che converte questo server."""
+    (dalla 1.23.0) il gateway lavora per un altro server e qui manda solo i pacchetti, che converte questo server.
+    Con conversione (dalla 1.27.0) e' un gateway di questa rete che affida la conversione a questo server."""
+    if conversione and not ascolto and not leggi_tak_convertitore():
+        raise Errore("questo gateway affida la conversione al server, ma " + manca_il_certificato(imp))
     if ascolto:
         if installa is not None:
             raise Errore("un gateway in ascolto e' gia' installato: non si installa da qui")
         if nome in reg["ponti"] and not reg["ponti"][nome].get("ascolto"):
             raise Errore(f"il gateway '{nome}' c'e' gia' come gateway normale: prima toglilo dalla rete")
         if not leggi_tak_convertitore():
-            raise Errore("manca il certificato con cui questo server manda al suo TAK Server i dati dei gateway in "
-                         "ascolto. " + ("Nella console takit: Rete radio, 'Certificato per i gateway in ascolto'."
-                                        if imp.tipo == TAKIT_STACK else
-                                        "Sul server: sudo bash rete-meshtastic.sh certificato-convertitore "
-                                        "--pacchetto FILE.zip"))
+            raise Errore(manca_il_certificato(imp))
     elif nome in reg["ponti"] and reg["ponti"][nome].get("ascolto"):
         raise Errore(f"il gateway '{nome}' c'e' gia' in ascolto: prima toglilo dalla rete")
     if installa is not None and not leggi_impostazioni_nuovi():
@@ -274,8 +273,7 @@ def aggiungi_ponte(imp: Impostazioni, reg: dict, nome: str, chiave: str, impront
             raise Errore(f"questa chiave e' gia' del gateway '{altro}': ogni Raspberry ha la sua")
     ora = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     if nuovo:
-        usate = {p["porta"] for p in reg["ponti"].values()} | {p["porta_inoltro"] for p in reg["ponti"].values()
-                                                               if p.get("ascolto")}
+        usate = porte_usate(reg)
         occupate = porte_in_ascolto()
         porta = PORTA_BASE
         while porta in usate or porta in occupate:
@@ -297,9 +295,18 @@ def aggiungi_ponte(imp: Impostazioni, reg: dict, nome: str, chiave: str, impront
             p.setdefault("impronte_vecchie", []).append(p["impronta"])
             info(f"il gateway '{nome}' cambia chiave (Raspberry reinstallato?): quella vecchia non vale piu'")
         p.update({"chiave": chiave, "impronta": impronta, "aggiornato": ora})
+    p = reg["ponti"][nome]
+    if conversione and not ascolto and not nel_server(p):
+        # (dalla 1.27.0) una porta in piu' nello stesso tunnel: ci arrivano i pacchetti da convertire
+        usate, occupate = porte_usate(reg), porte_in_ascolto()
+        altra = PORTA_BASE
+        while altra in usate or altra in occupate:
+            altra += 1
+        p.update(conversione=True, porta_pacchetti=altra)
+        p.pop("conversione_via", None)
     passo("2/5  Utente del gateway sul server (SSH, solo tunnel)")
     prepara_ponti(imp, reg, [nome])
-    if ascolto:
+    if ascolto or nel_server(p):
         prepara_convertitore()
     passo("3/5  Caddy")
     configura_caddy(imp, reg)
@@ -311,7 +318,7 @@ def aggiungi_ponte(imp: Impostazioni, reg: dict, nome: str, chiave: str, impront
         prepara_configurazione(imp, reg, nome, installa, da)
     salva_registro(reg)
     scrivi_sito(imp, reg)
-    if ascolto:
+    if ascolto or nel_server(reg["ponti"][nome]):
         avvia_convertitore(nome, reg["ponti"][nome])
     pubblica_registrazioni(imp, reg, [nome])
 
@@ -326,7 +333,7 @@ def rimuovi_ponte(imp: Impostazioni, reg: dict, nome: str) -> None:
     togli(file_configurazione(nome))                     # certificato e canale non piu' consegnabili
     togli(file_certificato_ponte(nome))
     togli(P(f"{AVANZAMENTO_DIR}/{nome}.json"))
-    if p.get("ascolto"):
+    if p.get("ascolto") or p.get("conversione"):
         togli_convertitore(nome)
     chiudi_sessioni(utente)
     try:

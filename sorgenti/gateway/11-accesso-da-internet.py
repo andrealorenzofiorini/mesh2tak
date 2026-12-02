@@ -55,9 +55,14 @@ class AccessoEsterno:
     RE_CHIAVE_HOST = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|rsa-sha2-(?:256|512)|ssh-rsa) "
                                 r"[A-Za-z0-9+/]+={0,3}$")
 
-    def __init__(self, cfg: Config, porta_locale: int, rete: str = "", inoltro: bool = False):
+    def __init__(self, cfg: Config, porta_locale: int, rete: str = "", inoltro: bool = False,
+                 porta_pacchetti: int = 0):
         self.cfg = cfg
         self.porta_locale = porta_locale
+        # dalla 1.27.0, conversione nel server: lo stesso tunnel porta al server della rete anche i pacchetti
+        # (un'altra porta sul server, 'pacchetti' nella registrazione). 0: converte il gateway, come sempre.
+        self.porta_pacchetti = 0 if inoltro else porta_pacchetti
+        self.con_pacchetti: Optional[bool] = None    # il tunnel aperto porta anche i pacchetti
         # dalla 1.23.0, inoltro: un altro server, a cui il tunnel porta solo la copia dei pacchetti (mai la pagina)
         self.inoltro = inoltro
         self.rete = (rete if inoltro else cfg.accesso_rete).rstrip("/")
@@ -100,7 +105,8 @@ class AccessoEsterno:
         with self._lock:
             return {"collegato": self.collegato, "dal": round(self.dal) if self.dal else None,
                     "indirizzo": self.indirizzo, "messaggio": self.messaggio, "controllo": self.controllo,
-                    "richiesta": self.richiesta, "rete": self.rete}
+                    "richiesta": self.richiesta, "rete": self.rete,
+                    "pacchetti": self.con_pacchetti if self.porta_pacchetti else None}
 
     def _segna(self, collegato: bool, messaggio: str, livello: int = logging.INFO) -> None:
         with self._lock:
@@ -138,6 +144,8 @@ class AccessoEsterno:
                 "macchina": self.macchina, "versione": VERSIONE}
         if self.inoltro:
             dati["inoltro"] = True     # il server lo aggiunge come gateway "in ascolto": converte lui i pacchetti
+        elif self.porta_pacchetti:
+            dati["conversione"] = "server"   # dalla 1.27.0: gateway della rete, ma i pacchetti li converte il server
         corpo = json.dumps(dati).encode("utf-8")
         apri = urllib.request.build_opener(urllib.request.ProxyHandler({}),
                                            urllib.request.HTTPSHandler(context=self.contesto_https))
@@ -210,9 +218,13 @@ class AccessoEsterno:
         indirizzo = str(d.get("indirizzo") or "")
         if not re.match(r"^https://[A-Za-z0-9.-]+(?::\d+)?/?$", indirizzo):
             indirizzo = ""
+        pacchetti = d.get("pacchetti")
+        if (not isinstance(pacchetti, int) or isinstance(pacchetti, bool) or not 1024 <= pacchetti <= 65535
+                or pacchetti == porta or d.get("inoltro") is True):
+            pacchetti = None
         return {"utente": utente, "porta": porta, "host": host, "porta_ssh": porta_ssh,
                 "chiavi": [c.strip() for c in chiavi], "indirizzo": indirizzo or None,
-                "inoltro": d.get("inoltro") is True}
+                "inoltro": d.get("inoltro") is True, "pacchetti": pacchetti}
 
     def _scrivi_known_hosts(self, reg: dict) -> None:
         # Le chiavi del server arrivano con la registrazione, via HTTPS con certificato valido:
@@ -226,6 +238,9 @@ class AccessoEsterno:
     # ---- tunnel ----
 
     def comando(self, reg: dict) -> List[str]:
+        pacchetti = []
+        if self.porta_pacchetti and reg.get("pacchetti"):
+            pacchetti = ["-R", f"127.0.0.1:{reg['pacchetti']}:127.0.0.1:{self.porta_pacchetti}"]
         return [self.ssh, "-F", "/dev/null", "-N", "-T", "-i", self.cfg.accesso_chiave,
                 "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
                 "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
@@ -235,7 +250,7 @@ class AccessoEsterno:
                 "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
                 "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=20", "-o", "LogLevel=VERBOSE",
                 "-p", str(reg["porta_ssh"]),
-                "-R", f"127.0.0.1:{reg['porta']}:127.0.0.1:{self.porta_locale}",
+                "-R", f"127.0.0.1:{reg['porta']}:127.0.0.1:{self.porta_locale}"] + pacchetti + [
                 f"{reg['utente']}@{reg['host']}"]
 
     @staticmethod
@@ -293,7 +308,8 @@ class AccessoEsterno:
             if not aperto and ((autenticato[0] and ora - autenticato[0] >= self.CONFERMA_S) or ora - inizio >= 15):
                 aperto = True
                 dove = self.indirizzo or f"porta {reg['porta']} del server"
-                self._segna(True, f"attivo, gestione e stato del gateway su {dove} (tunnel verso {reg['host']})")
+                self._segna(True, f"attivo, gestione e stato del gateway su {dove} (tunnel verso {reg['host']})"
+                            + (", con i pacchetti per il convertitore del server" if self.con_pacchetti else ""))
         lettore.join(timeout=2)
         with self._lock:
             self._proc = None
@@ -349,6 +365,7 @@ class AccessoEsterno:
             registrato_una_volta = True
             with self._lock:
                 self.indirizzo = reg["indirizzo"]
+                self.con_pacchetti = bool(self.porta_pacchetti and reg.get("pacchetti"))
             try:
                 self._scrivi_known_hosts(reg)
             except OSError as e:

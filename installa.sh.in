@@ -33,6 +33,12 @@
 #           lavora come sempre e in piu' manda una copia dei pacchetti ricevuti dalla radio a un altro server,
 #           che li converte per il suo TAK Server e ascolta soltanto; piu' server separati da virgole (al
 #           massimo 4); --inoltro=no lo spegne. La scelta resta agli aggiornamenti
+#  Opzione: --conversione=server  (dalla 1.27.0, con --accesso-esterno) il gateway non parla con il TAK Server:
+#           manda i pacchetti della radio al server della rete, che li converte e parla lui con il TAK Server, e
+#           trasmette alle radio quello che il server gli passa. Il certificato del TAK Server qui non serve (un
+#           gateway nuovo si installa senza pacchetto). Sul server va preparato il certificato per la conversione.
+#           --conversione=gateway torna a convertire sul Raspberry (serve il suo certificato). La scelta resta agli
+#           aggiornamenti, e si cambia anche dalla pagina della rete ("Gestisci il Raspberry")
 #  Opzione: --wifi-gateway=no  (dalla 1.24.0) spegne il Wi-Fi del gateway: di serie, se il Raspberry resta senza
 #           rete per qualche minuto, apre un suo Wi-Fi con una pagina da cui scegliere a quale Wi-Fi collegarlo
 #           (nome e password: sudo mesh2tak-wifi); --wifi-gateway=si lo riaccende. La scelta resta agli aggiornamenti
@@ -163,6 +169,7 @@ scrivi_se_cambia() {  # $1 = file, contenuto da stdin; esito 0 se il file e' cam
 
 # ---------------------------------------------------------------- argomenti
 PACCHETTO=""; SCHEDA="${MESH2TAK_SCHEDA:-}"; RIMUOVI=0; AGGIORNA_MESHTASTICD=0; CHIEDI_CANALE=0; CHIEDI_ACCESSO=0; NOME_ACCESSO_DATO=""; INOLTRO_DATO=""; WIFI_GATEWAY_DATO=""
+CONVERSIONE_DATO="${MESH2TAK_CONVERSIONE:-}"
 CANALE_PUBBLICO_DATO=""; SOLO_RADIO=0; PRESET_DATO="${MESH2TAK_PRESET:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -174,6 +181,7 @@ while [ $# -gt 0 ]; do
     --canale-pubblico=*) CANALE_PUBBLICO_DATO="${1#--canale-pubblico=}"; CANALE_PUBBLICO_DATO="${CANALE_PUBBLICO_DATO:-longfast}" ;;
     --accesso-esterno) CHIEDI_ACCESSO=1 ;;
     --inoltro=*) INOLTRO_DATO="${1#--inoltro=}"; INOLTRO_DATO="${INOLTRO_DATO:-no}" ;;
+    --conversione=*) CONVERSIONE_DATO="${1#--conversione=}" ;;
     --wifi-gateway=si|--wifi-gateway=no) WIFI_GATEWAY_DATO="${1#--wifi-gateway=}" ;;
     --accesso-esterno=*) CHIEDI_ACCESSO=1; NOME_ACCESSO_DATO="${1#--accesso-esterno=}" ;;
     --scheda) SCHEDA="${2:-}"; shift ;;
@@ -196,6 +204,10 @@ if [ -n "$PRESET_DATO" ]; then
     *) fallisci "Velocita' della rete '$PRESET_DATO' non valida. Si puo' scegliere: MEDIUM_FAST, MEDIUM_SLOW, LONG_FAST, LONG_MODERATE, LONG_SLOW, SHORT_FAST, SHORT_SLOW." ;;
   esac
 fi
+case "$CONVERSIONE_DATO" in
+  ""|server|gateway) ;;
+  *) fallisci "Con --conversione si sceglie 'server' (converte il server della rete) o 'gateway' (converte il Raspberry)." ;;
+esac
 command -v apt-get >/dev/null || fallisci "Questo installatore e' per Raspberry Pi OS (Debian)."
 
 # ---------------------------------------------------------------- rimozione
@@ -327,6 +339,7 @@ SECONDARIO=""; SECONDARIO_DATO=0; NOMI_NUOVI=0       # SECONDARIO*: fino alla 1.
 ACCESSO_NOME=""; ACCESSO_RETE=""
 INOLTRO_RETI=""                                       # dalla 1.23.0: altri server a cui va una copia dei pacchetti
 WIFI_GATEWAY="si"                                     # dalla 1.24.0: senza rete apre un suo Wi-Fi per scegliere la rete
+CONVERSIONE="gateway"                                 # dalla 1.27.0: chi converte per il TAK Server (gateway o server)
 # dalla 1.13.0: RADIO_PREPARATA=1 dopo che la radio e' stata preparata tutta una volta; RADIO_DA_FARE = parti da
 # sistemare una volta sola al prossimo passo 7 (es. il nome nuovo della 1.12.0), anche se l'installazione si interrompe
 RADIO_PREPARATA=""; RADIO_DA_FARE=""
@@ -375,6 +388,7 @@ salva_stato() {
     printf 'PRESET_RETE=%q\n' "$PRESET_RETE"
     printf 'INOLTRO_RETI=%q\n' "$INOLTRO_RETI"
     printf 'WIFI_GATEWAY=%q\n' "$WIFI_GATEWAY"
+    printf 'CONVERSIONE=%q\n' "$CONVERSIONE"
   } > "$STATO"
   chmod 600 "$STATO"
 }
@@ -439,6 +453,24 @@ if [ -n "${INOLTRO_DATO:-}" ]; then
   fi
   CAMBIO_STATO=1
 fi
+# Dalla 1.27.0 chi converte si sceglie anche dalla pagina della rete, che scrive 'conversione' nella configurazione:
+# se li' c'e', vale quella (un aggiornamento non riporta indietro la scelta fatta dalla pagina).
+if [ -z "$CONVERSIONE_DATO" ] && [ -f "$CONF" ]; then
+  NEL_FILE=$(sed -n 's/^[[:space:]]*conversione[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$CONF" | head -n1)
+  case "$NEL_FILE" in
+    server|gateway) if [ "$NEL_FILE" != "$CONVERSIONE" ]; then CONVERSIONE="$NEL_FILE"; CAMBIO_STATO=1; fi ;;
+  esac
+fi
+if [ -n "$CONVERSIONE_DATO" ] && [ "$CONVERSIONE_DATO" != "$CONVERSIONE" ]; then
+  if [ "$CONVERSIONE_DATO" = server ]; then
+    [ -n "$ACCESSO_NOME" ] || [ "${CHIEDI_ACCESSO:-0}" = 1 ] \
+      || fallisci "Per --conversione=server il gateway deve essere nella rete: aggiungi --accesso-esterno."
+  elif [ -f "$STATO" ] && { [ ! -f "$CONF_DIR/client.pem" ] || [ ! -f "$CONF_DIR/client.key" ]; } && [ -z "$PACCHETTO" ]; then
+    fallisci "Per --conversione=gateway serve il certificato del TAK Server: rilancia indicando il pacchetto, es.
+   sudo bash $(basename "$0") --conversione=gateway meshtastic-cnsas-integration.zip"
+  fi
+  CONVERSIONE="$CONVERSIONE_DATO"; CAMBIO_STATO=1
+fi
 [ "$CAMBIO_STATO" = 1 ] && [ -f "$STATO" ] && salva_stato
 
 COLLEGAMENTO=""
@@ -494,14 +526,23 @@ else
     PACCHETTO=$(ls -td "$CASA"/*-integration.zip "$CASA"/*.p12 "$CASA"/*-integration/ ./*-integration.zip ./*.p12 \
       "$AVVIO_DIR"/*-integration.zip "$AVVIO_DIR"/*.p12 "$AVVIO_DIR"/*-integration/ 2>/dev/null | head -n1 || true)
     PACCHETTO=${PACCHETTO%/}
-    [ -n "$PACCHETTO" ] || fallisci "Non trovo il certificato. Copia il pacchetto scaricato dalla console infra-TAK
+    # dalla 1.27.0: con la conversione nel server al TAK Server parla il server, e qui il certificato non serve
+    [ -n "$PACCHETTO" ] || [ "$CONVERSIONE" = server ] || fallisci "Non trovo il certificato. Copia il pacchetto scaricato dalla console infra-TAK
    (es. meshtastic-cnsas-integration.zip) nella cartella $CASA del Raspberry, oppure, prima di accenderlo,
    sulla microSD (il disco \"bootfs\" che si apre sul Mac). Poi riprova."
   fi
   PACCHETTO_DATO="$PACCHETTO"
+  command -v openssl >/dev/null || installa_pacchetti openssl
+  if [ -z "$PACCHETTO" ]; then
+    if [ -f "$CONF_DIR/client.pem" ] && [ -f "$CONF_DIR/client.key" ]; then
+      ok "i pacchetti li converte il server della rete; il certificato del TAK Server di prima resta qui (serve per tornare a convertire sul Raspberry)"
+    else
+      HOST=""
+      ok "i pacchetti li converte il server della rete: qui il certificato del TAK Server non serve"
+    fi
+  else
   [ -e "$PACCHETTO" ] || fallisci "File non trovato: $PACCHETTO"
   info "uso: $PACCHETTO"
-  command -v openssl >/dev/null || installa_pacchetti openssl
 
   PASSWORD="${MESH2TAK_PASSWORD:-}"
   if [ -z "$PASSWORD" ] && [ "$INTERATTIVO" = 1 ]; then
@@ -598,6 +639,7 @@ PYZIP
     fi
   fi
   CERTIFICATO_OK=1
+  fi
 
   if [ -z "$POSIZIONE" ]; then
     if [ -n "${MESH2TAK_POSIZIONE:-}" ]; then
@@ -1168,6 +1210,11 @@ porta = $PORTA
 certificato = $CONF_DIR/client.pem
 chiave = $CONF_DIR/client.key
 ca_server = $CA_RIGA
+# Chi converte i pacchetti della radio per il TAK Server (dalla 1.27.0). gateway = questo Raspberry, con il
+# certificato qui sopra. server = il server della rete (accesso da internet): il Raspberry gli manda i pacchetti e
+# trasmette alle radio quello che il server gli passa; al TAK Server parla solo il server.
+# Si cambia dalla pagina della rete ("Gestisci il Raspberry") o con --conversione=server / --conversione=gateway.
+conversione = $CONVERSIONE
 
 [meshtastic]
 collegamento = $COLLEGAMENTO
@@ -1488,13 +1535,18 @@ fi
 togli_ripresa    # dopo la copia: dopo il riavvio "questo installatore" e' proprio la copia della ripresa
 segna_esito "ok $VERSIONE"
 printf '\n%sFatto.%s\n' "$B" "$N"
-[ "$ESITO_TAK" = ok ] || avviso "Il TAK Server non ha accettato il collegamento: il gateway riprova da solo, ma leggi il messaggio al passo 8."
+[ "$ESITO_TAK" = ok ] || [ "$ESITO_TAK" = server ] || avviso "Il TAK Server non ha accettato il collegamento: il gateway riprova da solo, ma leggi il messaggio al passo 8."
 [ "$ESITO_NODO" = ok ] || avviso "Il nodo Meshtastic non ha risposto alla prova: il gateway riprova da solo, ma leggi il messaggio al passo 8."
 [ "$ESITO_LIB" = ok ] || avviso "La libreria TAK non ha superato la prova: passano solo le posizioni. Leggi il messaggio al passo 8."
 echo
-info "Dalla sala operativa alle radio (chat, aree, segnaposti): il certificato del gateway deve avere"
-info "lettura e scrittura (BOTH) sul canale della squadra. Con la sola scrittura passa tutto dalla radio"
-info "al server, ma niente dal server alla radio."
+if [ "$CONVERSIONE" = server ]; then
+  info "I pacchetti di questo gateway li converte il server della rete ${ACCESSO_RETE:-}: sulla sua pagina,"
+  info "approvata la richiesta, la scheda del gateway dice se il convertitore arriva al TAK Server."
+else
+  info "Dalla sala operativa alle radio (chat, aree, segnaposti): il certificato del gateway deve avere"
+  info "lettura e scrittura (BOTH) sul canale della squadra. Con la sola scrittura passa tutto dalla radio"
+  info "al server, ma niente dal server alla radio."
+fi
 if [ -s "$FILE_LINK" ]; then
   echo
   info "Canale '$CANALE' per le radio della squadra: per ogni radio inquadra questo QR con la fotocamera"

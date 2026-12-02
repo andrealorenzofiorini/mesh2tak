@@ -286,3 +286,66 @@ def prova_tak(cfg: Config) -> Tuple[bool, str]:
             pass
 
 
+
+
+class TakNelServer:
+    """Dalla 1.27.0, con 'conversione = server': al TAK Server parla il server della rete, che converte i pacchetti
+    di questo gateway. Qui resta quello che serve al resto del programma (lo stato per la pagina), e "collegato"
+    vuol dire che il convertitore del server ha detto, da poco, di esserlo."""
+
+    FRESCO_S = 90.0                # il convertitore riferisce ogni 15 secondi: oltre questo, non si sa piu'
+
+    def __init__(self, errore: str = ""):
+        self.host, self.porta = "", 0
+        self.collegato = threading.Event()
+        self.collegato_dal: Optional[float] = None
+        self.ultimo_errore: Optional[str] = errore or "il convertitore del server non si e' ancora fatto sentire"
+        self.su_evento: Optional[Callable[[bytes], None]] = None
+        self.server = ""
+        self.versione_convertitore = ""
+        self.visto: Optional[float] = None
+        self._errore_fisso = errore
+        self._lock = threading.Lock()
+        self.inviati = self.ricevuti = 0
+
+    def avvia(self) -> None:
+        pass
+
+    def ferma(self) -> None:
+        pass
+
+    def invia(self, uid: str, xml: bytes, stale: float) -> None:
+        pass                       # (le posizioni le manda il convertitore, dai pacchetti che gli arrivano)
+
+    def invia_una_volta(self, xml: bytes, scadenza: float) -> None:
+        pass
+
+    def riferito(self, d: dict) -> None:
+        """Quello che il convertitore dice di se': se arriva al TAK Server, da quando, o perche' no."""
+        tak = d.get("tak") if isinstance(d.get("tak"), dict) else {}
+        with self._lock:
+            self.visto = time.time()
+            self.server = pulisci(str(tak.get("server") or ""), 120)
+            self.versione_convertitore = pulisci(str(d.get("versione") or ""), 20)
+            dal = tak.get("dal")
+            if tak.get("collegato") is True:
+                self.collegato_dal = float(dal) if isinstance(dal, (int, float)) and dal > 0 else (
+                    self.collegato_dal or time.time())
+                self.ultimo_errore = None
+                self.collegato.set()
+            else:
+                self.collegato.clear()
+                self.collegato_dal = None
+                self.ultimo_errore = pulisci(str(tak.get("errore") or ""), 300) or \
+                    "il convertitore del server non arriva al TAK Server"
+
+    def controlla(self) -> None:
+        """Se il convertitore tace da troppo, non e' piu' 'collegato': lo si guarda a ogni lettura dello stato."""
+        with self._lock:
+            if self._errore_fisso:
+                self.collegato.clear()
+                self.collegato_dal, self.ultimo_errore = None, self._errore_fisso
+            elif self.visto is not None and time.time() - self.visto > self.FRESCO_S:
+                self.collegato.clear()
+                self.collegato_dal = None
+                self.ultimo_errore = "il convertitore del server non si fa sentire: il server lo sta facendo ripartire?"

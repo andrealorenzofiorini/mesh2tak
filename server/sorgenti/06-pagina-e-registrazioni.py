@@ -17,9 +17,14 @@ def scrivi_sito(imp: Impostazioni, reg: dict) -> None:
     scrivi(P(SITO_DIR + "/index.html"), risorsa("index.html", PAGINA_B64).decode("utf-8"))
     scrivi(P(SITO_DIR + "/icona.svg"), risorsa("icona.svg", ICONA_B64).decode("utf-8"))
     # "indirizzo": la gestione del nodo di ogni gateway da internet; con lo stack takit non c'e' (dalla 1.21.0)
+    # "conversione" (dalla 1.27.0): i pacchetti di questo gateway li converte questo server; "conversione_via":
+    # gli e' stato chiesto di tornare a convertire da solo, e il convertitore resta acceso finche' non lo fa
     ponti = [dict({"nome": n, "indirizzo": imp.url(n) if imp.pagine_dei_gateway and not p.get("ascolto") else "",
                    "stato": f"stato/{n}.json", "aggiunto": p.get("aggiunto", "")},
-                  **({"ascolto": True} if p.get("ascolto") else {})) for n, p in sorted(reg["ponti"].items())]
+                  **({"ascolto": True} if p.get("ascolto") else {}),
+                  **({"conversione": True} if nel_server(p) else {}),
+                  **({"conversione_via": True} if nel_server(p) and p.get("conversione_via") else {}))
+             for n, p in sorted(reg["ponti"].items())]
     sito = {"formato": 1, "dominio": imp.dominio, "versione": VERSIONE, "piattaforma": imp.tipo, "ponti": ponti}
     if imp.tipo == TAKIT_STACK:
         sito["tak"] = imp.tak()       # il TAK Server dello stack: la pagina lo propone per i gateway nuovi
@@ -114,6 +119,9 @@ def scrivi_registrazione(imp: Impostazioni, nome: str, p: dict, porta_sshd: int,
             "chiave": p["chiave"]}
     if p.get("ascolto"):
         dati["inoltro"] = True     # dalla 1.23.0: il tunnel porta i pacchetti, non la pagina del gateway
+    elif nel_server(p):
+        # dalla 1.27.0, conversione nel server: nello stesso tunnel, su quest'altra porta, i pacchetti del gateway
+        dati["pacchetti"] = p["porta_pacchetti"]
     agg = p.get("aggiorna")
     if isinstance(agg, dict) and RE_VERSIONE_RILASCIO.match(str(agg.get("versione", ""))):
         # dalla 1.8.0: il Raspberry vede la richiesta e scarica quella versione da GitHub (mai da qui)
@@ -167,6 +175,20 @@ def chiedi_al_ponte(imp: Impostazioni, reg: dict, lavoro: dict) -> str:
         raise Errore("gateway non trovato: ricarica la pagina")
     p = reg["ponti"][nome]
     ora = int(time.time())
+    # dalla 1.27.0: chi converte. Verso il server, prima si prepara tutto qui (se manca il certificato ci si ferma
+    # senza aver toccato il gateway) e poi lo si dice al Raspberry. Verso il gateway, prima lo si dice al Raspberry e
+    # il convertitore di qui si spegne solo quando lui ha cambiato: cosi' c'e' sempre qualcuno che converte.
+    voluta = (lavoro.get("valori") or {}).get("conversione") if lavoro["cosa"] == "impostazioni" else None
+    if voluta is not None and p.get("ascolto"):
+        raise Errore("questo gateway e' in ascolto (lavora per un altro server): chi converte per lui si decide la'")
+    torna, preparata = False, False
+    if voluta == "server":
+        preparata = prepara_conversione(imp, reg, nome)
+        if preparata:
+            scrivi_sito(imp, reg)
+    elif voluta == "gateway" and nel_server(p):
+        p["conversione_via"] = ora
+        torna = True
     azione = {"id": lavoro["id"], "azione": lavoro["cosa"], "chiesto": ora, "da": lavoro["da"]}
     if lavoro.get("valori"):
         azione["valori"] = lavoro["valori"]
@@ -175,9 +197,28 @@ def chiedi_al_ponte(imp: Impostazioni, reg: dict, lavoro: dict) -> str:
     p["azioni"] = (tenute + [azione])[-AZIONI_MAX:]
     salva_registro(reg)
     pubblica_registrazioni(imp, reg, [nome])
-    if sveglia_ponte(p["porta"]):
-        ok(f"il gateway {nome} lo fa subito")
-        return "chiesto al gateway: lo fa subito"
+    if torna:
+        scrivi_sito(imp, reg)
+        sveglio = sveglia_ponte(p["porta"])
+        fine = time.time() + (ATTESA_CONVERSIONE_S if sveglio else 0)
+        while True:
+            if dove_converte(p["porta"]) == "gateway":
+                fine_conversione(imp, reg, nome)
+                return "il gateway converte di nuovo da solo: il convertitore di questo server e' spento"
+            if time.time() >= fine:
+                break
+            time.sleep(3)
+        info(f"il gateway {nome} non ha ancora cambiato: il convertitore di questo server resta acceso finche' non lo fa")
+        return ("chiesto al gateway di tornare a convertire da solo: non ha ancora cambiato (spento, o senza il suo "
+                "certificato del TAK Server). Intanto continua a convertire questo server")
+    # (preparata la conversione, il tunnel del gateway si e' appena richiuso per riaprirsi con la porta in piu':
+    # gli si lascia mezzo minuto per tornare, invece di aspettare il suo prossimo controllo)
+    for _ in range(10 if preparata and not os.environ.get("RETE_PROVA_ATTESA_CONVERSIONE") else 1):
+        if sveglia_ponte(p["porta"]):
+            ok(f"il gateway {nome} lo fa subito")
+            return "chiesto al gateway: lo fa subito"
+        if preparata:
+            time.sleep(3)
     info(f"il gateway {nome} non risponde adesso: lo fa appena torna raggiungibile (entro mezz'ora, poi scade)")
     return "chiesto al gateway: non risponde adesso, lo fa appena torna raggiungibile (entro mezz'ora)"
 

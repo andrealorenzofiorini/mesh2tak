@@ -249,6 +249,15 @@ class IconeMappa:
         with self._lock:
             return self.mappa.get(radio)
 
+    def documento(self) -> Optional[dict]:
+        """Le icone scelte, come le ha mandate la pagina (None: mai arrivate). Dalla 1.27.0 le legge il
+        convertitore del server, quando la conversione e' affidata a lui."""
+        with self._lock:
+            if not self.versione:
+                return None
+            return {"formato": 1, "versione": self.versione,
+                    "icone": {r: {"tipo": t, "percorso": p} for r, (t, p) in self.mappa.items()}}
+
     def stato(self) -> dict:
         with self._lock:
             return {"versione": self.versione, "numero": len(self.mappa)}

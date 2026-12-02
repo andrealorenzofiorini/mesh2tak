@@ -3,6 +3,18 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.27.0
+
+- **Chi converte per il TAK Server ora si può scegliere: il Raspberry, come sempre, oppure il server.** Con «il server» il gateway non parla più con il TAK Server: manda al server della rete i pacchetti che riceve dalla radio, e lì lo stesso programma li converte e li passa al TAK Server. La funzione nasce spenta: finché non la scegli, un gateway lavora esattamente come prima.
+- Funziona **nei due sensi**: chat, segnaposti, forme e allarmi che arrivano dal TAK Server per le radio li prepara il server e li trasmette il gateway. Che cosa va in aria lo decide sempre il Raspberry: solo pacchetti TAK, solo sul canale della squadra, e mai oltre un tetto di tempo radio che il server non può alzare (il doppio di quello impostato).
+- Per tutto il resto il gateway resta un gateway normale: la sua scheda sulla pagina della rete, «Gestisci la radio», «Gestisci il Raspberry», aggiornamenti, copertura, icone. Colore della squadra, tempi e invio alle radio restano impostazioni del gateway e si cambiano dove si cambiavano. La chiave del canale non esce dal Raspberry.
+- Si sceglie dalla pagina della rete: scheda del gateway, «Gestisci il Raspberry», «Impostazioni», voce **«Chi converte per il TAK Server i dati delle radio»**. Prima si prepara il server e poi cambia il Raspberry; tornando indietro, il convertitore del server si spegne solo quando il Raspberry ha ripreso a convertire da solo: in mezzo c'è sempre qualcuno che converte. La scelta resta agli aggiornamenti.
+- La scheda del gateway dice chi converte e se il convertitore arriva al TAK Server; se server e Raspberry non sono d'accordo (un passaggio rimasto a metà) lo dice, con che cosa fare.
+- Sul server serve, una volta sola, il certificato con cui il convertitore parla con il TAK Server (lo stesso dei gateway in ascolto): `sudo bash rete-meshtastic.sh certificato-convertitore --pacchetto FILE.zip`. Perché dal TAK Server arrivi qualcosa alle radio deve avere lettura e scrittura sul canale della squadra. Senza certificato la pagina si ferma prima di toccare il gateway e dice che cosa manca.
+- **Un gateway nuovo si può installare senza il certificato del TAK Server**: `sudo bash installa-ponte-meshtastic.sh --conversione=server --accesso-esterno`. La richiesta sulla pagina della rete dice che chiede la conversione al server. Un gateway nato così torna a convertire da solo solo dopo aver ricevuto un suo certificato (dalla pagina, «Certificato del TAK Server»). `--conversione=gateway` torna al Raspberry.
+- Un gateway in ascolto (che lavora per un altro server) resta com'era: lì si ascolta soltanto e non si trasmette niente.
+- Servono la 1.27.0 sul server e sul gateway: **prima il server, poi il gateway**.
+
 ## 1.26.0
 
 - La copia dei pacchetti verso un altro server (un gateway che lavora per il suo server e in più si fa ascoltare da un altro) ora **si accende e si spegne dalla pagina della rete**: scheda del gateway, «Gestisci il Raspberry», «Impostazioni», campo «Manda una copia dei pacchetti della radio anche a». Si scrive l'indirizzo della pagina della rete dell'altro server e si salva; vuoto la spegne. Prima serviva un comando sul Raspberry (che funziona ancora).

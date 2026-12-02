@@ -8,13 +8,30 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                       tunnel_inoltro: Optional[List[AccessoEsterno]] = None) -> dict:
     """Quello che la pagina della rete legge da /mesh2tak/stato.json."""
     s = ponte.istantanea()
+    nel_server = cfg.conversione == "server"
+    if nel_server and hasattr(tak, "controlla"):
+        tak.controlla()
+    if nel_server and ponte.convertitore:
+        # quello che arriva dal TAK Server e quello che aspetta di andare alle radio li conosce solo il convertitore
+        riferito = dict(ponte.convertitore)
+        s["conteggi"]["server_eventi"] = (riferito.get("contatori") or {}).get("server_eventi", 0)
+        if isinstance(riferito.get("coda_radio"), int):
+            s["coda_radio"] = riferito["coda_radio"]
     s.update({
         "formato": 1,
         "versione": VERSIONE,
         "ora": round(time.time()),
         "avviato": round(avviato),
-        "tak": {"collegato": tak.collegato.is_set(), "server": f"{cfg.tak_host}:{cfg.tak_porta}",
+        "tak": {"collegato": tak.collegato.is_set(),
+                "server": getattr(tak, "server", "") if nel_server else f"{cfg.tak_host}:{cfg.tak_porta}",
                 "dal": round(tak.collegato_dal) if tak.collegato_dal else None, "errore": tak.ultimo_errore},
+        # dalla 1.27.0: dove si convertono i pacchetti. None: qui, come sempre. Altrimenti li converte il server
+        # della rete, e qui c'e' quello che serve alla pagina per dire se sta funzionando.
+        "conversione": ({"dove": "server", "errore": cfg.conversione_errore or None,
+                         "tunnel": bool(accesso is not None and accesso.stato().get("pacchetti")),
+                         "letto": ponte.pacchetti.stato()["letto"] > 0 if ponte.pacchetti is not None else False,
+                         "pacchetti": ponte.pacchetti.inoltrati if ponte.pacchetti is not None else 0,
+                         "convertitore": dict(ponte.convertitore) or None} if nel_server else None),
         "pausa": gestione.stato_pausa(),
         "gestione": {"pagina": bool(gestione.nodo_pagina), "app": bool(cfg.gestione_porta_app),
                      "radio": gestione.radio is not None,
@@ -38,9 +55,26 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                          "tempo_radio_percento": cfg.tempo_radio_percento,
                          "pausa_massima_min": cfg.gestione_pausa_massima_min,
                          # dalla 1.26.0: la copia verso altri server si accende e si spegne dalla pagina
-                         "inoltro_reti": cfg.inoltro_reti_scritte},
+                         "inoltro_reti": cfg.inoltro_reti_scritte,
+                         # dalla 1.27.0: chi converte ("gateway" o "server"), e se si puo' tornare al gateway
+                         # (serve il suo certificato del TAK Server, che un gateway nato "server" non ha)
+                         "conversione": cfg.conversione,
+                         "conversione_gateway": bool(cfg.tak_host) and os.path.isfile(cfg.certificato)
+                         and os.path.isfile(cfg.chiave)},
     })
     return s
+
+
+RAPPORTO_OGNI_S = 15.0
+
+
+def rapporto_del_convertitore(cfg: Config, ponte: Ponte, tak: ClienteTAK) -> dict:
+    """Sul server (conversione nel server): quello che il convertitore dice al gateway, per la pagina della rete."""
+    return {"formato": 1, "versione": VERSIONE,
+            "tak": {"collegato": tak.collegato.is_set(), "server": f"{cfg.tak_host}:{cfg.tak_porta}",
+                    "dal": round(tak.collegato_dal) if tak.collegato_dal else None, "errore": tak.ultimo_errore},
+            "contatori": {k: int(v) for k, v in ponte.contatori.items()},
+            "coda_radio": len(ponte.coda_radio)}
 
 
 def prova(cfg: Config) -> int:
@@ -79,12 +113,18 @@ def prova(cfg: Config) -> int:
                 iface.close()
             except Exception:  # noqa
                 pass
-    print(f"Controllo il TAK Server {cfg.tak_host}:{cfg.tak_porta}...")
-    ok_tak, messaggio = prova_tak(cfg)
-    print(("  " if ok_tak else "  ERRORE: ") + messaggio)
-    print("ESITO tak=" + ("ok" if ok_tak else "errore"))
-    if not ok_tak:
-        esito |= 2
+    if cfg.conversione == "server":
+        # dalla 1.27.0: al TAK Server parla il server della rete, qui non c'e' niente da provare
+        print("TAK Server: i pacchetti di questo gateway li converte il server della rete, che parla lui con il "
+              "TAK Server")
+        print("ESITO tak=server")
+    else:
+        print(f"Controllo il TAK Server {cfg.tak_host}:{cfg.tak_porta}...")
+        ok_tak, messaggio = prova_tak(cfg)
+        print(("  " if ok_tak else "  ERRORE: ") + messaggio)
+        print("ESITO tak=" + ("ok" if ok_tak else "errore"))
+        if not ok_tak:
+            esito |= 2
     if not verifica_librerie():
         esito |= 4
     return esito
@@ -214,11 +254,15 @@ def main(argv=None) -> int:
         log.error("Libreria TAK di Meshtastic non disponibile (%s): passano solo le posizioni delle radio, "
                   "niente ATAK/TAK Aware, chat e oggetti. Rifai l'installazione", e)
 
-    try:
-        tak = ClienteTAK(cfg)
-    except (ssl.SSLError, OSError) as e:
-        log.error("Certificato o chiave del gateway non leggibili (%s): rifai l'installazione", e)
-        return 78
+    nel_server = cfg.conversione == "server"
+    if nel_server:
+        tak = TakNelServer(cfg.conversione_errore)
+    else:
+        try:
+            tak = ClienteTAK(cfg)
+        except (ssl.SSLError, OSError) as e:
+            log.error("Certificato o chiave del gateway non leggibili (%s): rifai l'installazione", e)
+            return 78
     ponte = Ponte(cfg, tak, sdk)
     ponte.icone = IconeMappa(os.path.join(cfg.accesso_cartella_stato, "icone.json"))
     ponte.copertura = Copertura(os.path.join(cfg.accesso_cartella_stato, "copertura.json"))
@@ -242,11 +286,18 @@ def main(argv=None) -> int:
     signal.signal(signal.SIGTERM, _ferma)
     signal.signal(signal.SIGINT, _ferma)
 
-    log.info("mesh2tak %s avviato: TAK Server %s:%d, %s, canali '%s'", VERSIONE, cfg.tak_host,
-             cfg.tak_porta, descrivi_collegamento(cfg.collegamento), cfg.canali)
-    log.info("Posizioni: inoltrate appena arrivano, ripetute al TAK Server ogni %g minuti finche' valide "
-             "(%g minuti dall'ultimo segnale); riepilogo ogni ora", cfg.aggiornamento_min, cfg.validita_min)
-    if sdk is not None:
+    if nel_server:
+        log.info("mesh2tak %s avviato: i pacchetti li converte il server della rete %s (che parla lui con il TAK "
+                 "Server), %s, canali '%s'", VERSIONE, cfg.accesso_rete or "?",
+                 descrivi_collegamento(cfg.collegamento), cfg.canali)
+        if cfg.conversione_errore:
+            log.error("Conversione nel server: %s", cfg.conversione_errore)
+    else:
+        log.info("mesh2tak %s avviato: TAK Server %s:%d, %s, canali '%s'", VERSIONE, cfg.tak_host,
+                 cfg.tak_porta, descrivi_collegamento(cfg.collegamento), cfg.canali)
+        log.info("Posizioni: inoltrate appena arrivano, ripetute al TAK Server ogni %g minuti finche' valide "
+                 "(%g minuti dall'ultimo segnale); riepilogo ogni ora", cfg.aggiornamento_min, cfg.validita_min)
+    if sdk is not None and not nel_server:
         log.info("Libreria TAK meshtastic-tak %s; dal TAK Server alle radio: %s", sdk.versione,
                  f"chat e oggetti, al massimo {cfg.tempo_radio_percento:g}% del tempo radio"
                  if cfg.invio_radio else "disattivato (invio = no)")
@@ -276,6 +327,20 @@ def main(argv=None) -> int:
             log.error("Gestione del nodo non avviata (%s): il gateway lavora lo stesso", e)
             gestione = None
 
+    # dalla 1.27.0, conversione nel server: i pacchetti (e le richieste di trasmettere) passano da una porta che
+    # ascolta solo qui, e che il tunnel verso il server della rete porta la'. Se non parte, la pagina lo dice.
+    if nel_server and not cfg.conversione_errore:
+        try:
+            pacchetti = Inoltro(cfg.pacchetti_porta)
+            pacchetti.trasmetti = ponte.trasmetti_per_il_server
+            pacchetti.riferisci = ponte.riferito_dal_server
+            pacchetti.aggiunte = lambda: per_il_convertitore(cfg, ponte)
+            pacchetti.avvia()
+            ponte.pacchetti = pacchetti
+        except Exception as e:  # noqa
+            cfg.conversione_errore = f"la porta dei pacchetti per il server non si apre ({e})"
+            tak = ponte.tak = TakNelServer(cfg.conversione_errore)
+            log.error("Conversione nel server: %s", cfg.conversione_errore)
     accesso: Optional[AccessoEsterno] = None
     if cfg.accesso_errore:
         log.error("Accesso da internet spento: %s. Il gateway lavora lo stesso", cfg.accesso_errore)
@@ -284,7 +349,8 @@ def main(argv=None) -> int:
             log.error("Accesso da internet spento: la pagina del gateway non e' partita")
         else:
             try:
-                accesso = AccessoEsterno(cfg, cfg.gestione_porta_pagina)
+                accesso = AccessoEsterno(cfg, cfg.gestione_porta_pagina,
+                                         porta_pacchetti=cfg.pacchetti_porta if ponte.pacchetti is not None else 0)
                 accesso.avvia()
                 log.info("Accesso da internet: gateway '%s' sulla pagina della rete %s", cfg.accesso_nome,
                          cfg.accesso_rete)
@@ -346,6 +412,8 @@ def main(argv=None) -> int:
     attesa = 0
     attesa_remota = 3.0 * float(os.environ.get("MESH2TAK_ATTESE") or 1)   # (nelle prove automatiche: piu' breve)
     remoto_avvisato = False
+    principale_avvisato = False
+    prossimo_rapporto = 0.0
     while not fermo.is_set():
         if pausa.attiva:
             pausa.rilasciato.set()   # il nodo e' libero: la pagina puo' usarlo
@@ -365,6 +433,8 @@ def main(argv=None) -> int:
                 # il gateway non e' (ancora) collegato a questo server: si riprova spesso, costa nulla, e lo si
                 # dice una volta sola
                 attesa = attesa_remota
+                if isinstance(e, GatewayInPausa) and ponte.nota_ponte != e.nota:
+                    ponte.annuncia_pausa(e.nota)      # (conversione nel server) lo si legge nel gateway sulla mappa
                 if not remoto_avvisato:
                     remoto_avvisato = True
                     log.info("In attesa del gateway: %s", spiega_errore_nodo(e, cfg))
@@ -373,6 +443,22 @@ def main(argv=None) -> int:
             log.error("Nodo Meshtastic: %s. Riprovo tra %d s", spiega_errore_nodo(e, cfg), attesa)
             continue
         remoto_avvisato = False
+        principale = solo_ascolto and getattr(iface, "principale", False)
+        if solo_ascolto and not principale:
+            cfg.invio_radio = False       # gateway in ascolto: verso le sue radio non si manda niente
+        if principale:
+            # dalla 1.27.0: il gateway ha affidato la conversione a questo server. Impostazioni e icone sono le sue
+            # (si cambiano dalla pagina della rete, come sempre), e quello che arriva dal TAK Server per le radio lo
+            # trasmette lui.
+            ponte.nota_ponte = None
+            applica_dal_gateway(cfg, ponte, iface.extra)
+            iface.su_extra = lambda extra: applica_dal_gateway(cfg, ponte, extra)
+            if not principale_avvisato:
+                principale_avvisato = True
+                log.info("Il gateway (mesh2tak %s) ha affidato la conversione a questo server: verso le radio %s",
+                         getattr(iface, "versione_gateway", "?") or "?",
+                         f"chat e oggetti, al massimo {cfg.tempo_radio_percento:g}% del tempo radio"
+                         if cfg.invio_radio and sdk is not None else "niente (invio spento sul gateway)")
         if pausa.attiva:   # chiesta mentre ci si collegava
             try:
                 iface.close()
@@ -388,6 +474,12 @@ def main(argv=None) -> int:
                 if time.time() >= prossima:
                     ponte.manutenzione()
                     prossima = time.time() + intervallo
+                if principale and time.time() >= prossimo_rapporto:
+                    prossimo_rapporto = time.time() + RAPPORTO_OGNI_S
+                    try:
+                        iface.riferisci(rapporto_del_convertitore(cfg, ponte, tak))
+                    except Exception as e:  # noqa: lo si ridice al prossimo giro
+                        log.debug("Notizie al gateway non arrivate (%s)", e)
             if pausa.attiva and not fermo.is_set():
                 ponte.annuncia_pausa(pausa.nota)
         finally:
@@ -417,6 +509,8 @@ def main(argv=None) -> int:
         t.ferma()
     if inoltro is not None:
         inoltro.ferma()
+    if ponte.pacchetti is not None:
+        ponte.pacchetti.ferma()
     if gestione is not None:
         gestione.ferma()
     ponte.ferma_uscite()

@@ -30,6 +30,11 @@ class Ponte:
         self.storico = Storico()                # dalla 1.16.0: andamento di ponte e ripetitori (main: su file)
         self.squadra = RadioSquadra()           # dalla 1.15.0: radio sentite sul canale della squadra (main: su file)
         self.inoltro: Optional["Inoltro"] = None   # dalla 1.23.0: copia dei pacchetti per altri server (main)
+        # dalla 1.27.0: i pacchetti per il server della rete, quando converte lui ('conversione = server')
+        self.pacchetti: Optional["Inoltro"] = None
+        self.convertitore: dict = {}               # quello che il convertitore del server dice di se'
+        # nel registro: dove va quello che si sente in radio (con la conversione nel server, al convertitore)
+        self.verso = "-> convertitore del server" if isinstance(tak, TakNelServer) else "-> TAK"
         self._inoltro_guasto = False
         # ultimo nodo visto (resta anche da scollegati, per la pagina della rete)
         self.nodo_nome = ""
@@ -61,6 +66,8 @@ class Ponte:
         self._ultima_trasmissione = 0.0
         self._credito_radio = self.RISERVA_RADIO_S * cfg.tempo_radio_percento / 100.0
         self._ultima_ricarica = time.time()
+        self._credito_server = 0.0              # (conversione nel server) tempo radio per le richieste del server
+        self._ricarica_server: Optional[float] = None
         self._fermo = threading.Event()
         self._thread_uscite: Optional[threading.Thread] = None
 
@@ -77,14 +84,17 @@ class Ponte:
             self._gestisci(packet)
         except Exception:  # noqa
             log.exception("Errore inatteso nel gestire un pacchetto")
-        if self.inoltro is not None:
+        for inoltro in self._inoltri():
             # dopo il lavoro di sempre, e senza poterlo disturbare: la copia per gli altri server
             try:
-                self.inoltro.aggiungi(packet)
+                inoltro.aggiungi(packet)
             except Exception:  # noqa
                 if not self._inoltro_guasto:
                     self._inoltro_guasto = True
                     log.exception("Inoltro verso altri server: pacchetto non copiato (lo dico una volta sola)")
+
+    def _inoltri(self) -> List["Inoltro"]:
+        return [i for i in (self.inoltro, self.pacchetti) if i is not None]
 
     def su_perdita(self, interface=None):
         if interface is self.iface:
@@ -142,9 +152,9 @@ class Ponte:
         self._descrivi_nodo()
         self._carica_database()
         self._carica_viste()
-        if self.inoltro is not None:
+        for inoltro in self._inoltri():
             try:
-                self.inoltro.descrivi(descrizione_del_nodo(self, iface))
+                inoltro.descrivi(descrizione_del_nodo(self, iface))
             except Exception:  # noqa
                 log.exception("Inoltro verso altri server: nodo non descritto")
 
@@ -152,8 +162,8 @@ class Ponte:
         with self._lock:
             self.iface = None
             self.nodo_collegato_dal = None
-        if self.inoltro is not None:
-            self.inoltro.descrivi(None)
+        for inoltro in self._inoltri():
+            inoltro.descrivi(None)
 
     def _descrivi_nodo(self) -> None:
         info = self._info(self.mio_num) if self.mio_num else {}
@@ -692,11 +702,11 @@ class Ponte:
     def _manda_al_server(self, impronta: str, xml: bytes, descrizione: str) -> None:
         if impronta in self._visti_dal_server:
             self.contatori["radio_gia_sul_server"] += 1
-            log.info("-> TAK: %s gia' portato sul server da un altro gateway", descrizione)
+            log.info("%s: %s gia' portato sul server da un altro gateway", self.verso, descrizione)
             return
         self.tak.invia_una_volta(xml, time.time() + 3600)
         self.contatori["radio_al_server"] += 1
-        log.info("-> TAK: %s", descrizione)
+        log.info("%s: %s", self.verso, descrizione)
 
     # ---- dal TAK Server alla radio ----
 
@@ -857,6 +867,60 @@ class Ponte:
         self.contatori["radio_trasmessi"] += 1
         log.info("-> radio: %s (%d byte, %.1f s in aria)", v.descrizione, len(v.filo), durata)
 
+    # ---- conversione nel server (dalla 1.27.0): il convertitore chiede di trasmettere, e dice come sta ----
+
+    LIMITE_DAL_SERVER = 2.0           # il Raspberry rifiuta oltre il doppio del tempo radio impostato
+
+    def trasmetti_per_il_server(self, filo: bytes) -> Tuple[int, dict]:
+        """Un pacchetto TAK che il convertitore del server chiede di trasmettere alle radio. Qui si decide tutto
+        quello che conta in aria: solo pacchetti TAK, solo sul canale della squadra, con i salti del nodo e non
+        oltre un tetto di tempo radio che il server non puo' alzare. (codice HTTP, risposta)"""
+        if not self.cfg.invio_radio:
+            return 403, {"errore": "su questo gateway l'invio alle radio e' spento"}
+        if not filo or len(filo) > MAX_FILO:
+            return 400, {"errore": "pacchetto vuoto o troppo grande per la radio"}
+        iface, canale = self.iface, self._canale_invio()
+        if iface is None:
+            return 503, {"errore": "il gateway non e' collegato alla sua radio"}
+        if canale is None:
+            return 503, {"errore": "sulla radio del gateway non c'e' un canale privato della squadra"}
+        durata = tempo_in_aria(len(filo), self.preset)
+        with self._lock_invio:
+            ora = time.time()
+            quota = self.LIMITE_DAL_SERVER * self.cfg.tempo_radio_percento / 100.0
+            if self._ricarica_server is None:
+                self._credito_server = self.RISERVA_RADIO_S * quota
+            else:
+                self._credito_server = min(self._credito_server + (ora - self._ricarica_server) * quota,
+                                           self.RISERVA_RADIO_S * quota)
+            self._ricarica_server = ora
+            if self._credito_server < durata:
+                self.contatori["radio_rifiutati_al_server"] += 1
+                return 429, {"errore": "troppo tempo radio chiesto dal server: il gateway aspetta"}
+            try:
+                iface.sendData(filo, destinationId=BROADCAST, portNum=PORTA_ATAK_V2, wantAck=False,
+                               channelIndex=canale, hopLimit=self.hop_limit)
+            except Exception as e:  # noqa
+                log.warning("Trasmissione alla radio chiesta dal server non riuscita (%s)", e)
+                return 502, {"errore": f"la radio non ha preso il pacchetto: {pulisci(str(e), 120)}"}
+            self._credito_server -= durata
+        self.contatori["radio_trasmessi"] += 1
+        log.info("-> radio (dal convertitore del server): pacchetto TAK, %d byte, %.1f s in aria", len(filo), durata)
+        return 200, {"esito": "trasmesso", "aria_s": round(durata, 2)}
+
+    def riferito_dal_server(self, d: dict) -> None:
+        """Le notizie del convertitore (versione, contatori): le mostra la pagina della rete."""
+        contatori = d.get("contatori") if isinstance(d.get("contatori"), dict) else {}
+        puliti = {pulisci(str(k), 40): int(v) for k, v in list(contatori.items())[:60]
+                  if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 53}
+        coda = d.get("coda_radio")
+        with self._lock:
+            self.convertitore = {"versione": pulisci(str(d.get("versione") or ""), 20), "visto": round(time.time()),
+                                 "contatori": puliti,
+                                 "coda_radio": coda if isinstance(coda, int) and 0 <= coda < 100000 else None}
+        if hasattr(self.tak, "riferito"):
+            self.tak.riferito(d)
+
     def _trasmetti(self, v: VoceRadio) -> bool:
         iface = self.iface
         canale = self._canale_invio()
@@ -929,7 +993,7 @@ class Ponte:
             self.contatori["ripetute"] += 1
         canale = self.canali.get(f.canale)
         (log.debug if ripetizione else log.info)(
-            "-> TAK: %s (!%08x) %.5f, %.5f%s%s%s", nome, st.num, f.lat, f.lon,
+            "%s: %s (!%08x) %.5f, %.5f%s%s%s", self.verso, nome, st.num, f.lat, f.lon,
             f" ±{f.ce:.0f} m" if f.ce < NON_NOTO else "",
             f" [canale {canale.nome}]" if canale and not ponte else "",
             " (ripetuta)" if ripetizione else "")
@@ -1004,6 +1068,8 @@ class Ponte:
         """Icone arrivate dalla pagina della rete: le radio che cambiano icona si rimandano al prossimo giro di
         manutenzione (pochi secondi), senza aspettare i 2 minuti della ripetizione."""
         stato, risposta, cambiate = self.icone.imposta(corpo)
+        if stato == 200 and self.pacchetti is not None:
+            self.pacchetti.rinfresca()        # (conversione nel server) il convertitore rilegge le icone
         if cambiate:
             with self._lock:
                 for st in self.stato.values():

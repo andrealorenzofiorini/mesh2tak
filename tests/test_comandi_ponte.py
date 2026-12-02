@@ -414,6 +414,58 @@ def test_copia_verso_altri_server_valori_che_non_vanno(pi):
     assert aggiorna.cambia_impostazioni("[mappa]\nsquadra = Cyan\n", {"inoltro_reti": ""}) == ("[mappa]\nsquadra = Cyan\n", [])
 
 
+# ---- dalla 1.27.0: chi converte per il TAK Server (il gateway, o il server della rete) si sceglie dalla pagina ----
+
+def test_conversione_affidata_al_server_e_ritorno(pi):
+    (pi.t / "chiave").write_text("chiave del gateway (finta)\n")
+    pi.comanda("impostazioni", valori={"conversione": "server"})
+    pi.lancia()
+    e = pi.esiti()["0000000000000001"]
+    assert (e["stato"], e["messaggio"]) == ("fatto", "impostazioni salvate: i pacchetti li converte il server della rete"), e
+    # la riga va nella sezione [tak], dove la legge il programma (e l'installatore, agli aggiornamenti)
+    assert "[tak]\nhost = takserver.esempio.it\nporta = 8089\nconversione = server\n" in pi.conf()
+    assert "systemctl restart mesh2tak" in pi.fatte()
+    # gia' cosi': niente riavvio
+    n = pi.fatte().count("systemctl restart mesh2tak")
+    pi.comanda("impostazioni", ident="0000000000000002", valori={"conversione": "server"})
+    pi.lancia()
+    assert "niente da cambiare" in pi.esiti()["0000000000000002"]["messaggio"]
+    assert pi.fatte().count("systemctl restart mesh2tak") == n
+    # tornare al gateway: solo se ha il suo certificato del TAK Server
+    prima = pi.conf()
+    pi.comanda("impostazioni", ident="0000000000000003", valori={"conversione": "gateway"})
+    pi.lancia()
+    e = pi.esiti()["0000000000000003"]
+    assert e["stato"] == "errore" and "non ha un suo certificato del TAK Server" in e["messaggio"], e
+    assert pi.conf() == prima
+    for nome in ("client.pem", "client.key"):
+        (pi.t / nome).write_text("finto\n")
+    (pi.t / "mesh2tak.conf").write_text(prima.replace(
+        "porta = 8089\n", f"porta = 8089\ncertificato = {pi.t / 'client.pem'}\nchiave = {pi.t / 'client.key'}\n"))
+    pi.comanda("impostazioni", ident="0000000000000004", valori={"conversione": "gateway"})
+    pi.lancia()
+    e = pi.esiti()["0000000000000004"]
+    assert (e["stato"], e["messaggio"]) == ("fatto", "impostazioni salvate: i pacchetti li converte di nuovo il gateway"), e
+    assert "conversione = gateway\n" in pi.conf() and pi.conf().count("conversione =") == 1
+
+
+def test_conversione_valori_che_non_vanno(pi):
+    prima = pi.conf()
+    # senza la chiave del gateway non e' nella rete: non c'e' un server a cui affidarla
+    pi.comanda("impostazioni", valori={"conversione": "server"})
+    for i, v in enumerate(["altrove", "", True, 1, ["server"], "server; rm -rf /"], 2):
+        pi.comanda("impostazioni", ident=f"000000000000000{i}", valori={"conversione": v})
+    pi.lancia()
+    e = pi.esiti()
+    assert [e[f"000000000000000{i}"]["stato"] for i in range(1, 8)] == ["errore"] * 7, e
+    assert "collegato alla pagina della rete" in e["0000000000000001"]["messaggio"]
+    assert pi.conf() == prima and pi.fatte() == []
+    # un gateway che converte gia' da solo (nessuna riga nel file): chiesto "gateway", niente da scrivere
+    assert aggiorna.cambia_impostazioni("[tak]\nhost = x\n", {"conversione": "gateway"}) == ("[tak]\nhost = x\n", [])
+    assert aggiorna.cambia_impostazioni("[tak]\nhost = x\n", {"conversione": "server"})[0] == \
+        "[tak]\nhost = x\nconversione = server\n"
+
+
 # ---- lato ponte (utente mesh2tak): l'avviso dal tunnel e il registro per la pagina ----
 
 def test_l_avviso_dal_tunnel_non_si_perde(gestione, tmp_path):

@@ -12,6 +12,10 @@ class Inoltro:
     Solo ascolto: da questa porta non si comanda niente, ne' il gateway ne' la radio.
     Passano solo posizioni, nomi delle radio, telemetria e pacchetti TAK: mai i messaggi di amministrazione
     delle radio, che possono contenere la chiave del canale.
+
+    Dalla 1.27.0 la stessa cosa serve, su un'altra porta, al server della rete quando la conversione e' affidata a
+    lui ('conversione = server'): li' il server puo' anche chiedere di trasmettere alle radio un pacchetto TAK e
+    dire se arriva al suo TAK Server ('trasmetti' e 'riferisci', che sulla porta degli altri server non ci sono).
     """
 
     PORTE = (PORTA_POSITION, PORTA_NODEINFO, PORTA_TELEMETRY, PORTA_ATAK_V1, PORTA_ATAK_V2)
@@ -19,6 +23,7 @@ class Inoltro:
     PER_RISPOSTA = 200
     ATTESA_MAX_S = 25.0
     NODI_MAX = 500
+    CORPO_MAX = 16384         # (solo sulla porta del server della rete) una richiesta piu' lunga non si legge
 
     def __init__(self, porta: int, indirizzo: str = "127.0.0.1"):
         self.porta = porta
@@ -32,6 +37,17 @@ class Inoltro:
         self._letture: Dict[str, float] = {}   # l'ultima volta che qualcuno ha letto i pacchetti
         self.inoltrati = 0
         self._server: Optional[http.server.ThreadingHTTPServer] = None
+        # dalla 1.27.0, solo per il server della rete che converte per questo gateway (None: porta di solo ascolto)
+        self.trasmetti: Optional[Callable[[bytes], Tuple[int, dict]]] = None
+        self.riferisci: Optional[Callable[[dict], None]] = None
+        self.aggiunte: Optional[Callable[[], dict]] = None     # impostazioni e icone con cui convertire
+        self._n_extra = 0
+
+    def rinfresca(self) -> None:
+        """Le 'aggiunte' sono cambiate (le icone scelte sulla pagina): chi converte le rilegge, senza ricollegarsi."""
+        with self._cond:
+            self._n_extra += 1
+            self._cond.notify_all()
 
     # ---- dal gateway ----
 
@@ -64,14 +80,15 @@ class Inoltro:
 
     # ---- per chi legge ----
 
-    def pacchetti(self, avvio: str, dopo: int, attesa: float, descrizione: int) -> dict:
+    def pacchetti(self, avvio: str, dopo: int, attesa: float, descrizione: int, extra: int = -1) -> dict:
         fine = time.time() + max(0.0, min(attesa, self.ATTESA_MAX_S))
         with self._cond:
             if avvio != self.avvio or dopo < 0 or dopo > self._ultimo:
                 # lettore nuovo, o gateway riavviato: si parte da adesso, senza ripetere pacchetti vecchi
                 return {"formato": 1, "avvio": self.avvio, "descrizione": self._n_descrizione, "ultimo": self._ultimo,
-                        "persi": 0, "pacchetti": []}
-            while self._ultimo <= dopo and descrizione == self._n_descrizione:
+                        "persi": 0, "pacchetti": [], "extra": self._n_extra}
+            while (self._ultimo <= dopo and descrizione == self._n_descrizione
+                   and (extra < 0 or extra == self._n_extra)):
                 resta = fine - time.time()
                 if resta <= 0:
                     break
@@ -80,7 +97,8 @@ class Inoltro:
             primo = self._pacchetti[0][0] if self._pacchetti else self._ultimo + 1
             return {"formato": 1, "avvio": self.avvio, "descrizione": self._n_descrizione,
                     "ultimo": nuovi[-1][0] if nuovi else dopo,
-                    "persi": max(0, primo - dopo - 1), "pacchetti": [[n, t] for n, t in nuovi]}
+                    "persi": max(0, primo - dopo - 1), "pacchetti": [[n, t] for n, t in nuovi],
+                    "extra": self._n_extra}
 
     def descrizione(self, attesa: float = 0.0) -> dict:
         """Con 'attesa' risponde appena il gateway e' collegato alla radio: chi legge e' pronto prima del primo
@@ -92,8 +110,16 @@ class Inoltro:
                 if resta <= 0:
                     break
                 self._cond.wait(resta)
-            return {"formato": 1, "versione": VERSIONE, "avvio": self.avvio, "descrizione": self._n_descrizione,
-                    "ultimo": self._ultimo, "nodo": self._descrizione}
+            d = {"formato": 1, "versione": VERSIONE, "avvio": self.avvio, "descrizione": self._n_descrizione,
+                 "ultimo": self._ultimo, "nodo": self._descrizione, "extra": self._n_extra}
+        if self.trasmetti is not None:
+            d["principale"] = True       # chi legge e' il server della rete: converte lui, e puo' trasmettere
+            try:
+                d["conversione"] = self.aggiunte() if self.aggiunte is not None else {}
+            except Exception:  # noqa
+                log.exception("Conversione nel server: impostazioni non lette")
+                d["conversione"] = {}
+        return d
 
     def avvia(self) -> None:
         inoltro = self
@@ -130,9 +156,55 @@ class Inoltro:
                     with inoltro._cond:
                         inoltro._letture["lettore"] = time.time()
                     self._manda(200, inoltro.pacchetti(str(q.get("avvio", [""])[0])[:32], int(numero_di("dopo", -1)),
-                                                       numero_di("attesa", 0), int(numero_di("descrizione", -1))))
+                                                       numero_di("attesa", 0), int(numero_di("descrizione", -1)),
+                                                       int(numero_di("extra", -1))))
                 else:
                     self._manda(404, {"errore": "qui c'e' solo l'inoltro dei pacchetti"})
+
+            def do_POST(self):  # noqa: N802
+                # Solo sulla porta del server della rete (conversione nel server). Su quella degli altri server
+                # non c'e' niente da comandare: risponde 404 come per ogni altro indirizzo.
+                percorso = urllib.parse.urlsplit(self.path).path
+                if inoltro.trasmetti is None or percorso not in ("/inoltro/trasmetti", "/inoltro/riferisci"):
+                    self.close_connection = True
+                    self._manda(404, {"errore": "qui c'e' solo l'inoltro dei pacchetti"})
+                    return
+                try:
+                    lunghezza = int(self.headers.get("Content-Length") or -1)
+                except ValueError:
+                    lunghezza = -1
+                if self.headers.get("X-Mesh2tak") != "1" or not 0 <= lunghezza <= inoltro.CORPO_MAX:
+                    self.close_connection = True
+                    self._manda(400, {"errore": "richiesta non valida"})
+                    return
+                try:
+                    dati = json.loads(self.rfile.read(lunghezza).decode("utf-8")) if lunghezza else {}
+                    if not isinstance(dati, dict):
+                        raise ValueError
+                except (ValueError, UnicodeDecodeError):
+                    self._manda(400, {"errore": "richiesta non valida"})
+                    return
+                if percorso == "/inoltro/riferisci":
+                    try:
+                        if inoltro.riferisci is not None:
+                            inoltro.riferisci(dati)
+                    except Exception:  # noqa
+                        log.exception("Conversione nel server: notizie del convertitore non lette")
+                    self._manda(200, {"esito": "ok"})
+                    return
+                import base64
+                import binascii
+                try:
+                    filo = base64.b64decode(str(dati.get("filo") or ""), validate=True)
+                except (binascii.Error, ValueError):
+                    self._manda(400, {"errore": "pacchetto non valido"})
+                    return
+                try:
+                    codice, risposta = inoltro.trasmetti(filo)
+                except Exception as e:  # noqa
+                    log.exception("Conversione nel server: trasmissione non riuscita")
+                    codice, risposta = 502, {"errore": f"trasmissione non riuscita: {e}"}
+                self._manda(codice, risposta)
 
         self._server = http.server.ThreadingHTTPServer((self.indirizzo, self.porta), Gestore)
         self._server.daemon_threads = True
@@ -163,6 +235,68 @@ def descrizione_del_nodo(ponte: "Ponte", iface) -> dict:
             "canali_ok": sorted(ponte.canali_ok), "nodi": nodi}
 
 
+class GatewayInPausa(ConnectionError):
+    """Il gateway ha lasciato la radio a chi la sta impostando: non e' un guasto, e la nota lo dice sulla mappa."""
+
+    def __init__(self, nota: str):
+        super().__init__("il gateway e' in pausa: qualcuno sta impostando la sua radio")
+        self.nota = nota
+
+
+def per_il_convertitore(cfg: Config, ponte: "Ponte") -> dict:
+    """Sul Raspberry, con la conversione nel server: come convertire. Le impostazioni restano qui (si cambiano dalla
+    pagina della rete come sempre) e il convertitore del server le legge insieme ai pacchetti."""
+    icone = ponte.icone.documento() if getattr(ponte, "icone", None) is not None else None
+    return {"impostazioni": {"squadra": cfg.squadra, "validita_min": cfg.validita_min,
+                             "aggiornamento_min": cfg.aggiornamento_min, "errore_massimo_m": cfg.errore_massimo_m,
+                             "includi_ponte": cfg.includi_ponte, "invio": cfg.invio_radio,
+                             "tempo_radio_percento": cfg.tempo_radio_percento, "icona_ponte": cfg.icona_ponte,
+                             "geoide_m": cfg.geoide_m, "fuso_orario": cfg.fuso_orario},
+            "icone": icone, "pausa": ponte.nota_ponte if ponte.iface is None else None}
+
+
+def applica_dal_gateway(cfg: Config, ponte: "Ponte", extra) -> None:
+    """Sul server: le impostazioni e le icone del gateway di cui si convertono i pacchetti. Ogni valore si controlla
+    da capo; quello che non torna resta com'era."""
+    if not isinstance(extra, dict):
+        return
+    imp = extra.get("impostazioni") if isinstance(extra.get("impostazioni"), dict) else {}
+
+    def tra(nome: str, minimo: float, massimo: float) -> Optional[float]:
+        v = imp.get(nome)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and minimo <= v <= massimo:
+            return float(v)
+        return None
+    for nome, campo, minimo, massimo in (("validita_min", "validita_min", 5, 1440),
+                                         ("aggiornamento_min", "aggiornamento_min", 0.01, 60),
+                                         ("errore_massimo_m", "errore_massimo_m", 1, 1000000),
+                                         ("tempo_radio_percento", "tempo_radio_percento", 0.1, 10),
+                                         ("geoide_m", "geoide_m", -200, 200)):
+        v = tra(nome, minimo, massimo)
+        if v is not None:
+            setattr(cfg, campo, v)
+    if imp.get("squadra") in SQUADRE.values():
+        cfg.squadra = imp["squadra"]
+    if isinstance(imp.get("includi_ponte"), bool):
+        cfg.includi_ponte = imp["includi_ponte"]
+    if isinstance(imp.get("invio"), bool):
+        cfg.invio_radio = imp["invio"]
+    if isinstance(imp.get("icona_ponte"), str) and re.match(r"^[A-Za-z0-9 ._/-]{0,200}$", imp["icona_ponte"]):
+        cfg.icona_ponte = imp["icona_ponte"]
+    if isinstance(imp.get("fuso_orario"), str) and re.match(r"^[A-Za-z0-9_+/-]{1,64}$", imp["fuso_orario"]) \
+            and imp["fuso_orario"] != cfg.fuso_orario:
+        try:
+            from zoneinfo import ZoneInfo
+            ponte.tz = ZoneInfo(imp["fuso_orario"])
+            cfg.fuso_orario = imp["fuso_orario"]
+        except Exception:  # noqa: fuso sconosciuto su questo server: resta quello di prima
+            pass
+    icone = extra.get("icone")
+    if isinstance(icone, dict) and getattr(ponte, "icone", None) is not None \
+            and icone.get("versione") != ponte.icone.versione:
+        ponte.imposta_icone(json.dumps(icone).encode("utf-8"))
+
+
 def _classe_remota():
     import meshtastic.mesh_interface as mi
     from meshtastic.protobuf import mesh_pb2
@@ -170,8 +304,10 @@ def _classe_remota():
 
     class RadioRemota(mi.MeshInterface):
         """Sul server: la radio e' quella di un gateway che inoltra (collegamento = inoltro:http://127.0.0.1:PORTA,
-        la porta del suo tunnel). I pacchetti arrivano come dalla radio vera e li gestisce la stessa libreria;
-        verso la radio non si manda niente."""
+        la porta del suo tunnel). I pacchetti arrivano come dalla radio vera e li gestisce la stessa libreria.
+        Verso la radio non si manda niente, a meno che il gateway abbia affidato la conversione a questo server
+        (dalla 1.27.0, 'principale'): allora i pacchetti TAK da trasmettere si chiedono a lui, che li trasmette
+        con la sua radio, sul canale della squadra e nei suoi limiti."""
 
         SILENZIO_MAX_S = 150.0     # il tunnel o il gateway non rispondono: collegamento perso, si riprova
 
@@ -180,9 +316,16 @@ def _classe_remota():
             self.indirizzo = indirizzo.rstrip("/")
             d = self._leggi("/inoltro/descrizione.json?attesa=20", 35)
             nodo = d.get("nodo") if isinstance(d, dict) else None
+            self.principale = isinstance(d, dict) and d.get("principale") is True
+            self.extra = d.get("conversione") if self.principale and isinstance(d.get("conversione"), dict) else None
+            self.su_extra: Optional[Callable[[dict], None]] = None
+            self._n_extra = d.get("extra") if isinstance(d, dict) and isinstance(d.get("extra"), int) else -1
             if not isinstance(nodo, dict) or not isinstance(nodo.get("num"), int):
+                if self.extra and isinstance(self.extra.get("pausa"), str) and self.extra["pausa"]:
+                    raise GatewayInPausa(pulisci(self.extra["pausa"], 200))
                 raise ConnectionError("il gateway non e' collegato alla sua radio")
             self.descrizione = nodo
+            self.versione_gateway = pulisci(str(d.get("versione") or ""), 20)
             self._avvio, self._n_descrizione = str(d.get("avvio", "")), d.get("descrizione")
             self.nodesByNum, self.nodes = {}, {}
             for chiave, info in (nodo.get("nodi") or {}).items():
@@ -205,13 +348,48 @@ def _classe_remota():
             with apri.open(self.indirizzo + percorso, timeout=limite) as r:
                 return json.loads(r.read(8 << 20).decode("utf-8"))
 
+        def _manda(self, percorso: str, dati: dict, limite: float) -> Tuple[int, dict]:
+            apri = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            richiesta = urllib.request.Request(self.indirizzo + percorso, data=json.dumps(dati).encode("utf-8"),
+                                               method="POST", headers={"Content-Type": "application/json",
+                                                                       "X-Mesh2tak": "1"})
+            try:
+                with apri.open(richiesta, timeout=limite) as r:
+                    codice, testo = r.status, r.read(65536)
+            except urllib.error.HTTPError as e:
+                codice, testo = e.code, e.read(65536)
+            try:
+                risposta = json.loads(testo.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                risposta = {}
+            return codice, risposta if isinstance(risposta, dict) else {}
+
+        def sendData(self, data, destinationId=None, portNum=None, **altro):  # noqa: N802,N803 (nomi della libreria)
+            """Il pacchetto TAK da trasmettere lo trasmette il gateway: porta, canale e salti li decide lui."""
+            if not self.principale:
+                return None            # solo ascolto: verso la radio non si manda niente
+            if portNum != PORTA_ATAK_V2 or not isinstance(data, (bytes, bytearray)):
+                raise ValueError("al gateway si chiedono solo pacchetti TAK")
+            import base64
+            codice, risposta = self._manda("/inoltro/trasmetti", {"filo": base64.b64encode(bytes(data)).decode("ascii")},
+                                           20)
+            if codice != 200:
+                raise ConnectionError(pulisci(str(risposta.get("errore") or f"il gateway risponde {codice}"), 200))
+            return None
+
+        def riferisci(self, dati: dict) -> None:
+            """Al gateway: se questo convertitore arriva al TAK Server (lo mostra la pagina della rete)."""
+            if self.principale:
+                self._manda("/inoltro/riferisci", dati, 8)
+
         def _ciclo(self) -> None:
             import base64
             ultimo_ok = time.time()
             while not self._chiuso.is_set():
                 try:
                     d = self._leggi(f"/inoltro/pacchetti?avvio={self._avvio}&dopo={self._dopo}&attesa=25"
-                                    f"&descrizione={self._n_descrizione}", 40)
+                                    f"&descrizione={self._n_descrizione}"
+                                    + (f"&extra={self._n_extra}" if self.principale else ""), 40)
                     ultimo_ok = time.time()
                 except Exception as e:  # noqa: tunnel chiuso, gateway spento
                     if time.time() - ultimo_ok > self.SILENZIO_MAX_S:
@@ -232,6 +410,17 @@ def _classe_remota():
                         log.exception("Pacchetto del gateway non leggibile")
                 if isinstance(d.get("ultimo"), int):
                     self._dopo = d["ultimo"]
+                if self.principale and isinstance(d.get("extra"), int) and d["extra"] != self._n_extra:
+                    # sul gateway sono cambiate le icone scelte dalla pagina: si rileggono, senza ricollegarsi
+                    try:
+                        nuova = self._leggi("/inoltro/descrizione.json", 20)
+                        if nuova.get("avvio") == self._avvio and isinstance(nuova.get("conversione"), dict):
+                            self.extra = nuova["conversione"]
+                            self._n_extra = nuova.get("extra") if isinstance(nuova.get("extra"), int) else d["extra"]
+                            if self.su_extra is not None:
+                                self.su_extra(self.extra)
+                    except Exception:  # noqa: si riprova al prossimo giro (il numero non e' ancora aggiornato)
+                        log.warning("Icone e impostazioni del gateway non rilette: riprovo")
             if not self._chiuso.is_set():
                 pub.sendMessage("meshtastic.connection.lost", interface=self)
 

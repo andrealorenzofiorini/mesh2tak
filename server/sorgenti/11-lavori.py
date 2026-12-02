@@ -436,6 +436,8 @@ def valida_impostazioni_ponte(d) -> dict:
         elif tipo == "reti":
             buono = (isinstance(v, str) and (v == "" or bool(RE_RETI_INOLTRO.match(v)))
                      and len(set(v.split(","))) == len(v.split(",")))
+        elif tipo == "conversione":
+            buono = isinstance(v, str) and v in ("gateway", "server")
         else:
             buono = (isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and minimo <= v <= massimo)
         if not buono:
@@ -450,7 +452,8 @@ NOMI_IMPOSTAZIONI = {"squadra": "il colore della squadra", "validita_min": "i mi
                      "invio": "l'invio alle radio", "tempo_radio_percento": "il tempo radio",
                      "pausa_massima_min": "la pausa massima",
                      "inoltro_reti": "gli altri server a cui mandare una copia (indirizzi tipo "
-                                     "https://rete.altrodominio.it, al massimo 4)"}
+                                     "https://rete.altrodominio.it, al massimo 4)",
+                     "conversione": "chi converte i pacchetti"}
 
 
 def leggi_lavoro(percorso: str) -> Optional[dict]:
@@ -547,6 +550,8 @@ def leggi_lavoro(percorso: str) -> Optional[dict]:
                     return None
             if dati.get("ascolto") is True:
                 lavoro["ascolto"] = True
+            elif dati.get("conversione") is True:
+                lavoro["conversione"] = True       # dalla 1.27.0: gateway che affida la conversione al server
     except Errore:
         return None
     richiesta = str(dati.get("richiesta") or "")
@@ -734,6 +739,14 @@ def cmd_lavora(a) -> int:
     cartella = P(LAVORI_DIR)
     server_da_aggiornare: List[dict] = []
     with Blocco(attendi=True):
+        try:
+            # (dalla 1.27.0) i gateway che dovevano tornare a convertire da soli e intanto l'hanno fatto
+            reg = carica_registro()
+            if any(nel_server(p) and p.get("conversione_via") for p in reg["ponti"].values()):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    sistema_conversioni(imp, reg)
+        except Exception as e:  # noqa: non deve fermare i lavori
+            registra(f"conversioni da sistemare: ERRORE {e!r}")
         for nome_file in sorted(os.listdir(cartella)) if os.path.isdir(cartella) else []:
             percorso = os.path.join(cartella, nome_file)
             lavoro = leggi_lavoro(percorso) if RE_FILE_LAVORO.match(nome_file) else None
@@ -758,7 +771,8 @@ def cmd_lavora(a) -> int:
                     if lavoro["azione"] == "aggiungi":
                         aggiungi_ponte(imp, reg, lavoro["nome"], lavoro["chiave"], lavoro["impronta"],
                                        cambio_chiave=lavoro["sostituisci"], installa=lavoro.get("installa"),
-                                       da=lavoro["da"], ascolto=lavoro.get("ascolto") is True)
+                                       da=lavoro["da"], ascolto=lavoro.get("ascolto") is True,
+                                       conversione=lavoro.get("conversione") is True)
                     elif lavoro["azione"] == "aggiorna-ponti":
                         chiedi_aggiornamento_ponti(imp, reg, lavoro)
                     elif lavoro["azione"] == "impostazioni-nuovi":

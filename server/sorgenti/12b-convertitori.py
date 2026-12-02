@@ -7,6 +7,12 @@
 # gateway normale ("porta"): per la pagina della rete, la mappa e gli avvisi e' un gateway come gli altri. Il tunnel
 # del Raspberry arriva su un'altra porta ("porta_inoltro"), da cui escono solo i pacchetti.
 # Solo ascolto: da qui non si trasmette alle radio e non si comanda il Raspberry.
+#
+# Dalla 1.27.0 lo stesso convertitore serve anche ai gateway di questa rete che gli affidano la conversione
+# ("conversione" nel registro): il Raspberry non parla con il TAK Server, manda qui i pacchetti (sulla porta
+# "porta_pacchetti", accanto a quella della sua pagina, nello stesso tunnel) e trasmette alle radio quello che il
+# convertitore gli chiede. Per tutto il resto resta un gateway normale: la sua pagina, i comandi, gli aggiornamenti.
+# Il convertitore qui non ha una pagina: lo stato lo riferisce al gateway, che lo mostra come sempre.
 
 CONV_DIR = OPT_DIR + "/convertitore"
 CONV_VENV = CONV_DIR + "/venv"
@@ -30,8 +36,37 @@ def porta_tunnel(p: dict) -> int:
     return p["porta_inoltro"] if p.get("ascolto") else p["porta"]
 
 
+def nel_server(p: dict) -> bool:
+    """Gateway di questa rete che affida la conversione a questo server (dalla 1.27.0)."""
+    return bool(p.get("conversione")) and not p.get("ascolto") and isinstance(p.get("porta_pacchetti"), int)
+
+
+def porte_tunnel(p: dict) -> List[int]:
+    """Le porte che il tunnel del Raspberry puo' aprire su questo server."""
+    return [porta_tunnel(p)] + ([p["porta_pacchetti"]] if nel_server(p) else [])
+
+
+def porte_usate(reg: dict) -> set:
+    usate = set()
+    for p in reg["ponti"].values():
+        usate.update(x for x in (p.get("porta"), p.get("porta_inoltro"), p.get("porta_pacchetti")) if isinstance(x, int))
+    return usate
+
+
 def in_ascolto(reg: dict) -> List[str]:
     return sorted(n for n, p in reg["ponti"].items() if p.get("ascolto"))
+
+
+def convertiti(reg: dict) -> List[str]:
+    """I gateway i cui pacchetti li converte questo server: quelli in ascolto e quelli con la conversione nel server."""
+    return sorted(n for n, p in reg["ponti"].items() if p.get("ascolto") or nel_server(p))
+
+
+def manca_il_certificato(imp: "Impostazioni") -> str:
+    return ("manca il certificato con cui questo server manda al suo TAK Server i dati dei gateway che converte. "
+            + ("Nella console takit: Rete radio, 'Certificato per i gateway in ascolto'."
+               if getattr(imp, "tipo", INFRA_TAK) == TAKIT_STACK else
+               "Sul server: sudo bash rete-meshtastic.sh certificato-convertitore --pacchetto FILE.zip"))
 
 
 def unita_convertitore(nome: str) -> str:
@@ -40,7 +75,7 @@ def unita_convertitore(nome: str) -> str:
 
 def testo_unita_convertitore() -> str:
     return f"""[Unit]
-Description=Rete Meshtastic: converte per il TAK Server i pacchetti del gateway %i (in ascolto, senza privilegi)
+Description=Rete Meshtastic: converte per il TAK Server i pacchetti del gateway %i (senza privilegi)
 After=network-online.target
 Wants=network-online.target
 
@@ -173,6 +208,27 @@ def prepara_convertitore() -> None:
 
 def testo_conf_convertitore(nome: str, p: dict, tak: dict) -> str:
     ca = P(CONV_CONF_DIR + "/ca.pem")
+    if nel_server(p):
+        # Conversione nel server: i pacchetti arrivano dal tunnel del gateway ("porta_pacchetti"). Niente pagina:
+        # su "porta" c'e' quella del gateway. Colore della squadra, tempi e invio alle radio sono quelli del
+        # gateway (li legge insieme ai pacchetti), quindi qui non si scrivono.
+        return f"""# Gateway {nome}, conversione nel server: lo scrive rete-meshtastic.sh, non modificarlo a mano
+[tak]
+host = {tak['host']}
+porta = {tak['porta']}
+certificato = {P(CONV_CONF_DIR)}/client.pem
+chiave = {P(CONV_CONF_DIR)}/client.key
+ca_server = {ca if os.path.isfile(ca) else ''}
+
+[meshtastic]
+collegamento = inoltro:http://127.0.0.1:{p['porta_pacchetti']}
+
+[gestione]
+attiva = no
+
+[accesso_esterno]
+cartella_stato = {P(CONV_STATO_DIR)}/{nome}
+"""
     return f"""# Gateway {nome} in ascolto: lo scrive rete-meshtastic.sh, non modificarlo a mano
 [tak]
 host = {tak['host']}
@@ -200,7 +256,7 @@ cartella_stato = {P(CONV_STATO_DIR)}/{nome}
 def avvia_convertitore(nome: str, p: dict) -> None:
     tak = leggi_tak_convertitore()
     if not tak:
-        raise Errore("manca il certificato con cui questo server manda al suo TAK Server i dati dei gateway in ascolto")
+        raise Errore("manca il certificato con cui questo server manda al suo TAK Server i dati dei gateway che converte")
     stato = P(f"{CONV_STATO_DIR}/{nome}")
     os.makedirs(stato, exist_ok=True)
     os.chmod(stato, 0o750)
@@ -211,7 +267,77 @@ def avvia_convertitore(nome: str, p: dict) -> None:
     esegui(["systemctl", "enable", "--now", unita_convertitore(nome)], attesa=60)
     if cambiato:
         esegui(["systemctl", "restart", unita_convertitore(nome)], attesa=60)
-    ok(f"gateway {nome} in ascolto: i suoi pacchetti li converte questo server per {tak['host']}:{tak['porta']}")
+    ok(f"gateway {nome}{' in ascolto' if p.get('ascolto') else ''}: i suoi pacchetti li converte questo server per "
+       f"{tak['host']}:{tak['porta']}")
+
+
+def prepara_conversione(imp: "Impostazioni", reg: dict, nome: str) -> bool:
+    """La parte del server della conversione nel server per un gateway di questa rete: certificato, una porta in
+    piu' per il tunnel, il convertitore acceso. Si puo' rilanciare. True se qualcosa e' cambiato."""
+    p = reg["ponti"][nome]
+    if p.get("ascolto"):
+        raise Errore(f"il gateway '{nome}' e' in ascolto: lavora per un altro server, qui si convertono gia' i suoi "
+                     "pacchetti")
+    if not leggi_tak_convertitore():
+        raise Errore(manca_il_certificato(imp))
+    era = nel_server(p)
+    if not era:
+        usate, occupate = porte_usate(reg), porte_in_ascolto()
+        porta = PORTA_BASE
+        while porta in usate or porta in occupate:
+            porta += 1
+        p.update(conversione=True, porta_pacchetti=porta)
+    lasciava = p.pop("conversione_via", None) is not None
+    prepara_convertitore()
+    prepara_ponti(imp, reg, [nome])      # la riga della chiave con due porte (il tunnel aperto si richiude da solo)
+    salva_registro(reg)
+    avvia_convertitore(nome, p)
+    return not era or lasciava
+
+
+def fine_conversione(imp: "Impostazioni", reg: dict, nome: str) -> None:
+    """Il gateway converte di nuovo da solo: convertitore spento, porta dei pacchetti tolta."""
+    p = reg["ponti"][nome]
+    togli_convertitore(nome)
+    for k in ("conversione", "porta_pacchetti", "conversione_via"):
+        p.pop(k, None)
+    prepara_ponti(imp, reg, [nome])
+    salva_registro(reg)
+    scrivi_sito(imp, reg)
+    pubblica_registrazioni(imp, reg, [nome])
+    ok(f"gateway {nome}: converte di nuovo da solo, il convertitore di questo server e' spento")
+
+
+def stato_del_ponte(porta: int, attesa: float = 6.0) -> Optional[dict]:
+    """Lo stato del gateway letto dal suo tunnel (None: non risponde)."""
+    apri = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                       urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
+    richiesta = urllib.request.Request(f"https://127.0.0.1:{porta}/mesh2tak/stato.json",
+                                       headers={"User-Agent": f"mesh2tak-rete/{VERSIONE}"})
+    try:
+        with apri.open(richiesta, timeout=attesa) as r:
+            d = json.loads(r.read(4 << 20).decode("utf-8"))
+        return d if isinstance(d, dict) else None
+    except Exception:  # noqa: gateway spento, tunnel chiuso
+        return None
+
+
+def dove_converte(porta: int) -> Optional[str]:
+    """"gateway" o "server", come lo dice adesso il gateway (None: non risponde, o e' di prima della 1.27.0)."""
+    d = stato_del_ponte(porta)
+    dove = ((d or {}).get("impostazioni") or {}).get("conversione")
+    return dove if dove in ("gateway", "server") else None
+
+
+ATTESA_CONVERSIONE_S = float(os.environ.get("RETE_PROVA_ATTESA_CONVERSIONE") or 90)
+
+
+def sistema_conversioni(imp: "Impostazioni", reg: dict) -> None:
+    """I gateway a cui si e' chiesto di tornare a convertire da soli: il convertitore di questo server si spegne
+    solo quando il gateway dice di aver cambiato (prima, nessuno convertirebbe). Chi non risponde resta com'e'."""
+    for nome, p in sorted(reg["ponti"].items()):
+        if nel_server(p) and p.get("conversione_via") and dove_converte(p["porta"]) == "gateway":
+            fine_conversione(imp, reg, nome)
 
 
 def togli_convertitore(nome: str) -> None:
@@ -221,14 +347,14 @@ def togli_convertitore(nome: str) -> None:
 
 
 def aggiorna_convertitori(reg: dict) -> None:
-    """Dopo un aggiornamento dello script: programma nuovo e servizi riavviati. Senza gateway in ascolto non fa
+    """Dopo un aggiornamento dello script: programma nuovo e servizi riavviati. Senza gateway da convertire non fa
     niente (e non installa niente)."""
-    nomi = in_ascolto(reg)
+    nomi = convertiti(reg)
     if not nomi:
         return
     prepara_convertitore()
     if not leggi_tak_convertitore():
-        avviso("gateway in ascolto fermi: manca il certificato del TAK Server per il convertitore")
+        avviso("gateway convertiti da questo server fermi: manca il certificato del TAK Server per il convertitore")
         return
     for n in nomi:
         avvia_convertitore(n, reg["ponti"][n])
@@ -236,7 +362,7 @@ def aggiorna_convertitori(reg: dict) -> None:
 
 
 def togli_convertitori(reg: dict) -> None:
-    for n in in_ascolto(reg):
+    for n in convertiti(reg):
         togli_convertitore(n)
     togli(P(UNITA_CONV))
     shutil.rmtree(P(CONV_CONF_DIR), ignore_errors=True)
@@ -342,7 +468,7 @@ def cmd_certificato_convertitore(a) -> int:
             shutil.rmtree(cartella, ignore_errors=True)
         ok(f"certificato '{c['nome'] or '?'}' per i gateway in ascolto, TAK Server {host}:{porta}")
         reg = carica_registro()
-        for n in in_ascolto(reg):
+        for n in convertiti(reg):
             avvia_convertitore(n, reg["ponti"][n])
             esegui(["systemctl", "restart", unita_convertitore(n)], controlla=False, attesa=60)
     return 0

@@ -162,6 +162,44 @@ def test_approva_mette_in_coda_un_lavoro_completo(sv):
     assert richiesta_salvata(1)["nome"] == "casa" and len(lavori()) == 1
 
 
+def test_richiesta_con_la_conversione_nel_server(sv, passo):
+    """Dalla 1.27.0: un gateway che non parla con il TAK Server lo dice nella richiesta; la pagina lo mostra e,
+    approvato, il lavoro arriva a root con il segno giusto."""
+    sv.nuova_richiesta(dict(domanda(1), conversione="server"), "203.0.113.5")
+    sv.nuova_richiesta(dict(domanda(2, "sede"), conversione="boh"), "203.0.113.6")
+    sv.nuova_richiesta(dict(domanda(3, "altro"), conversione="server", inoltro=True), "203.0.113.7")
+    viste = {v["nome"]: v for v in sv.stato("a")["richieste"]}
+    assert viste["casa"]["conversione"] is True and viste["casa"]["ascolto"] is False
+    assert viste["sede"]["conversione"] is False
+    assert viste["altro"]["ascolto"] is True and viste["altro"]["conversione"] is False     # in ascolto: vale quello
+    assert sv.azione("/api/approva", {"id": impronta(1)}, "andrea")[0] == 202
+    assert sv.azione("/api/approva", {"id": impronta(2)}, "andrea")[0] == 202
+    per_nome = {x["nome"]: x for x in lavori()}
+    assert per_nome["casa"]["conversione"] is True and "conversione" not in per_nome["sede"]
+    assert rete.leggi_lavoro(rete.P(f"{rete.LAVORI_DIR}/{per_nome['casa']['id']}.json"))["conversione"] is True
+    assert "conversione" not in rete.leggi_lavoro(rete.P(f"{rete.LAVORI_DIR}/{per_nome['sede']['id']}.json"))
+    assert rete.cmd_lavora(None) == 0
+    assert ("conversione", "casa") in passo and ("conversione", "sede") not in passo
+    # se poi il Raspberry richiede senza (reinstallato per convertire da solo), il segno si toglie
+    sv2 = dict(domanda(4, "campo"), conversione="server")
+    sv.nuova_richiesta(sv2, "203.0.113.8")
+    sv.nuova_richiesta(domanda(4, "campo"), "203.0.113.8")
+    assert {v["nome"]: v for v in sv.stato("a")["richieste"]}["campo"]["conversione"] is False
+
+
+def test_impostazioni_con_chi_converte(sv):
+    sv.metti_ponti("casa")
+    codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "impostazioni",
+                                                  "valori": {"conversione": "server"}}, "andrea")
+    assert codice == 202, r
+    [l] = lavori()
+    assert l["cosa"] == "impostazioni" and l["valori"] == {"conversione": "server"}
+    assert rete.leggi_lavoro(rete.P(f"{rete.LAVORI_DIR}/{l['id']}.json"))["valori"] == {"conversione": "server"}
+    codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "impostazioni",
+                                                  "valori": {"conversione": "altrove"}}, "andrea")
+    assert codice in (400, 409) and "errore" in r
+
+
 def test_esito_ok_toglie_la_richiesta(sv):
     sv.nuova_richiesta(domanda(1), "203.0.113.5")
     lavoro = sv.azione("/api/approva", {"id": impronta(1)}, "andrea")[1]["lavoro"]
@@ -379,10 +417,13 @@ def passo(sv, monkeypatch):
     monkeypatch.setattr(rete, "carica_registro", lambda: {"ponti": {}, "authentik": {"ponti": {}}})
     monkeypatch.setattr(rete, "registra", lambda t: chiamate.append(("registro", t)))
 
-    def aggiungi(imp, reg, nome, chiave_, impronta_, ignora_dns=False, cambio_chiave=True, installa=None, da="", ascolto=False):
+    def aggiungi(imp, reg, nome, chiave_, impronta_, ignora_dns=False, cambio_chiave=True, installa=None, da="", ascolto=False,
+                 conversione=False):
         chiamate.append(("aggiungi", nome, chiave_, impronta_, cambio_chiave))
         if ascolto:
             chiamate.append(("ascolto", nome))
+        if conversione:
+            chiamate.append(("conversione", nome))
         if installa is not None:
             chiamate.append(("installa", nome, installa, da))
         print("1/5  Indirizzi ...")

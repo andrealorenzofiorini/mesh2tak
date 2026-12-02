@@ -170,6 +170,8 @@ IMPOSTAZIONI_PONTE = {
     "tempo_radio_percento": ("numero", 0.5, 10),
     "pausa_massima_min": ("numero", 1, 240),
     "inoltro_reti": ("reti", None, None),      # dalla 1.26.0: copia dei pacchetti verso altri server ("" = nessuno)
+    # dalla 1.27.0: chi converte i pacchetti per il TAK Server, il gateway (come sempre) o questo server
+    "conversione": ("conversione", None, None),
 }
 RE_RETI_INOLTRO = re.compile(r"^https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(,https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?){0,3}$")
 SSHD_DROPIN = "/etc/ssh/sshd_config.d/mesh2tak-ponti.conf"

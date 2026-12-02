@@ -155,6 +155,20 @@ function moduloImpostazioniPonte(a, d) {
   Object.assign(copia, {id: "rp-copia", type: "text", autocomplete: "off", spellcheck: false,
                         placeholder: "vuoto = a nessuno"});
   copia.value = String(imp.inoltro_reti || "").split(",").map(x => x.replace(/^https:\/\//, "")).join(", ");
+  // dalla 1.27.0: chi converte per il TAK Server i dati delle radio. C'e' solo se il gateway lo sa fare.
+  const chi = el("select");
+  chi.id = "rp-conversione";
+  [["gateway", "Questo Raspberry, con il suo certificato"],
+   ["server", "Il server: il Raspberry gli manda solo i pacchetti"]].forEach(([v, t]) => {
+    const o = el("option", null, t);
+    o.value = v;
+    if (v === "gateway" && imp.conversione === "server" && imp.conversione_gateway === false) {
+      o.disabled = true;
+      o.textContent = t + " (non ce l'ha)";
+    }
+    chi.append(o);
+  });
+  chi.value = imp.conversione === "server" ? "server" : "gateway";
   const salva = el("button", "bottone piccolo", "Salva le impostazioni");
   salva.type = "submit";
   f.append(...campo("Colore delle radio sulla mappa", squadra, "il colore della squadra su ATAK e TAK Aware"),
@@ -172,6 +186,12 @@ function moduloImpostazioniPonte(a, d) {
                       "soltanto e non comanda niente: sulla sua pagina la richiesta va approvata con il codice di " +
                       "controllo, che dopo il salvataggio compare sulla scheda di questo gateway."));
   }
+  if (typeof imp.conversione === "string") {
+    f.append(...campo("Chi converte per il TAK Server i dati delle radio", chi,
+                      "Con «Il server» il Raspberry non parla più con il TAK Server: manda al server i pacchetti della " +
+                      "radio e trasmette alle radio quello che il server gli passa. Sul server serve il certificato " +
+                      "per la conversione. Si può tornare indietro, se il Raspberry ha un suo certificato."));
+  }
   f.append(el("p"), salva);
   f.addEventListener("submit", ev => {
     ev.preventDefault();
@@ -188,9 +208,16 @@ function moduloImpostazioniPonte(a, d) {
       }
       nuovi.inoltro_reti = reti.join(",");
     }
+    if (typeof imp.conversione === "string") nuovi.conversione = chi.value;
     const cambiati = Object.fromEntries(Object.entries(nuovi).filter(([k, v]) => v !== imp[k]));
+    // il server e il Raspberry non dicono la stessa cosa (un passaggio rimasto a meta'): la scelta si rimanda comunque
+    if (typeof imp.conversione === "string" && (chi.value === "server") !== !!a.p.conversione) cambiati.conversione = chi.value;
+    if (a.p.conversione_via && chi.value === "gateway") cambiati.conversione = "gateway";
     if (!Object.keys(cambiati).length) { statoRaspberry("Niente da salvare: le impostazioni sono già queste.", "fatto"); return; }
-    if (!window.confirm("Il programma del gateway riparte con le impostazioni nuove: circa mezzo minuto. Se non riparte, " +
+    const passaggio = cambiati.conversione === "server"
+      ? "Da adesso i dati delle radio li converte il server: il Raspberry smette di parlare con il TAK Server. "
+      : cambiati.conversione === "gateway" ? "Il Raspberry torna a convertire da solo, con il suo certificato. " : "";
+    if (!window.confirm(passaggio + "Il programma del gateway riparte con le impostazioni nuove: circa mezzo minuto. Se non riparte, " +
                         "il Raspberry rimette da solo quelle di prima.\n\nSalvo?")) return;
     comandoRaspberry("impostazioni", "Impostazioni",
                      () => manda("gestisci-ponte", {nome: a.p.nome, azione: "impostazioni", valori: cambiati}), 7 * 60);

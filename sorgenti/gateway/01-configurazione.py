@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-VERSIONE = "1.26.0"
+VERSIONE = "1.27.0"
 CONFIG_PREDEFINITA = "/etc/mesh2tak/mesh2tak.conf"
 
 log = logging.getLogger("mesh2tak")
@@ -155,6 +155,12 @@ class Config:
     inoltro_porta: int = 9447                  # solo sul Raspberry (127.0.0.1): ci arrivano i tunnel degli altri server
     inoltro_errore: str = ""                   # configurazione non valida: inoltro spento, il ponte lavora
     inoltro_reti_scritte: str = ""             # dalla 1.26.0: 'reti' com'e' nel file, per la pagina della rete
+    # dalla 1.27.0: dove si convertono i pacchetti della radio per il TAK Server. "gateway": qui, come sempre.
+    # "server": il Raspberry manda i pacchetti al server della rete (quello di [accesso_esterno]) e trasmette alle
+    # radio quello che il server gli passa; al TAK Server parla solo il server, e qui non serve il certificato TAK.
+    conversione: str = "gateway"
+    pacchetti_porta: int = 9448                # solo sul Raspberry (127.0.0.1): ci arriva il tunnel del server
+    conversione_errore: str = ""               # chiesta "server" ma manca qualcosa: lo dice la pagina
 
 def _booleano(testo: str) -> bool:
     t = testo.strip().lower()
@@ -184,8 +190,11 @@ def carica_config(percorso: str) -> Config:
             raise ErroreConfig(f"valore non valido per '{chiave}' in [{sezione}]: {grezzo}")
 
     base = Config(tak_host="")
+    conversione = (leggi("tak", "conversione", predefinito="gateway") or "gateway").strip().lower()
+    if conversione not in ("gateway", "server"):
+        raise ErroreConfig("conversione in [tak] puo' essere 'gateway' o 'server'")
     cfg = Config(
-        tak_host=leggi("tak", "host", obbligatoria=True),
+        tak_host=leggi("tak", "host", obbligatoria=conversione != "server", predefinito=""),
         tak_porta=leggi("tak", "porta", int, predefinito=base.tak_porta),
         certificato=leggi("tak", "certificato", predefinito=base.certificato),
         chiave=leggi("tak", "chiave", predefinito=base.chiave),
@@ -228,6 +237,8 @@ def carica_config(percorso: str) -> Config:
                                          leggi("inoltro", "reti", predefinito="").replace(";", ",").split(",")
                                          if x.strip())),
         inoltro_porta=leggi("inoltro", "porta", int, predefinito=base.inoltro_porta),
+        conversione=conversione,
+        pacchetti_porta=leggi("tak", "porta_pacchetti", int, predefinito=base.pacchetti_porta),
     )
     if not 0.5 <= cfg.tempo_radio_percento <= 10:
         raise ErroreConfig("tempo_radio_percento va da 0.5 a 10 (la legge permette al massimo il 10%)")
@@ -250,13 +261,19 @@ def carica_config(percorso: str) -> Config:
         cfg.gestione_porta_app = 0
         cfg.gestione_nodo_pagina = ""
         cfg.inoltro_reti = ()
+        cfg.conversione = "gateway"            # (un convertitore converte lui: non puo' chiederlo a un altro)
     elif tipo_colleg not in ("tcp", "serial"):
         raise ErroreConfig("collegamento deve iniziare con 'tcp:' o 'serial:'")
-    for nome in ("certificato", "chiave"):
-        if not os.path.isfile(getattr(cfg, nome)):
-            raise ErroreConfig(f"file {nome} non trovato: {getattr(cfg, nome)}")
-    if cfg.ca_server and not os.path.isfile(cfg.ca_server):
-        raise ErroreConfig(f"file ca_server non trovato: {cfg.ca_server}")
+    if cfg.conversione != "server":
+        # (con la conversione nel server il Raspberry non parla con il TAK Server: il certificato non serve)
+        for nome in ("certificato", "chiave"):
+            if not os.path.isfile(getattr(cfg, nome)):
+                raise ErroreConfig(f"file {nome} non trovato: {getattr(cfg, nome)}")
+        if cfg.ca_server and not os.path.isfile(cfg.ca_server):
+            raise ErroreConfig(f"file ca_server non trovato: {cfg.ca_server}")
+    elif not 1024 <= cfg.pacchetti_porta <= 65535 or cfg.pacchetti_porta in (cfg.gestione_porta_pagina,
+                                                                             cfg.inoltro_porta):
+        raise ErroreConfig("porta_pacchetti in [tak] non valida")
     if cfg.validita_min < 5:
         raise ErroreConfig("validita_min deve essere almeno 5")
     if not 0 < cfg.aggiornamento_min <= 60:
@@ -293,6 +310,12 @@ def carica_config(percorso: str) -> Config:
             errore = "serve la pagina del gateway: in [gestione] attiva = si e porta_pagina = 9443"
         if errore:
             cfg.accesso_attivo, cfg.accesso_errore = False, errore
+    if cfg.conversione == "server" and not cfg.accesso_attivo:
+        # Senza il collegamento al server della rete nessuno converte: il gateway resta acceso (la pagina e la
+        # gestione della radio funzionano) e lo dice.
+        cfg.conversione_errore = ("la conversione e' affidata al server, ma il collegamento al server della rete non "
+                                  "e' attivo" + (f" ({cfg.accesso_errore})" if cfg.accesso_errore else "")
+                                  + ": rilancia l'installatore con --accesso-esterno")
     cfg.inoltro_reti_scritte = ",".join(cfg.inoltro_reti)
     if cfg.inoltro_reti:
         # Facoltativo anche questo: un errore spegne solo l'inoltro verso gli altri server.

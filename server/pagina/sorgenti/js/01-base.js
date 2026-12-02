@@ -218,8 +218,12 @@ function valuta(st) {
                     oraDi(d.pausa.fino_al_massimo) + "."};
   }
   if (!d.tak || !d.tak.collegato) {
+    // dalla 1.27.0: con la conversione nel server, al TAK Server parla il convertitore del server
+    const nelServer = d.conversione && d.conversione.dove === "server";
     return {classe: "guasto", parole: "Non arriva al TAK Server",
-            spiega: (d.tak && d.tak.errore ? maiuscola(d.tak.errore) + ". " : "") + "Il gateway riprova da solo."};
+            spiega: (d.tak && d.tak.errore ? maiuscola(d.tak.errore) + ". " : "") +
+                    (nelServer ? "I dati di questo gateway li converte il server, che riprova da solo."
+                               : "Il gateway riprova da solo.")};
   }
   if (!d.nodo.collegato) {
     return {classe: "guasto", parole: "Radio non collegata",
@@ -413,6 +417,26 @@ function disegnaPonte(p) {
     capo.append(el("p", "spiega", "Manda una copia dei pacchetti anche a: " + d.inoltro.server.map((x) =>
       String(x.rete || "").replace(/^https:\/\//, "") + " (" + aChePunto(x) + ")").join(", ") + "."));
   }
+  // dalla 1.27.0: chi converte per il TAK Server i dati delle radio, il Raspberry (come sempre) o questo server.
+  // Il registro del server (p.conversione) e il Raspberry (d.conversione) devono dire la stessa cosa: se no, lo si dice.
+  const nelServer = !!(d && d.conversione && d.conversione.dove === "server");
+  if (d && nelServer && p.conversione) {
+    capo.append(el("p", "spiega", "I dati delle radio li converte il server: il Raspberry gli manda i pacchetti e " +
+      "trasmette alle radio quello che il server gli passa." +
+      (p.conversione_via ? " È stato chiesto al Raspberry di tornare a convertire da solo: finché non lo fa, continua il server." : "")));
+  } else if (d && nelServer && !p.conversione && !p.ascolto) {
+    capo.append(el("p", "avviso", "Questo Raspberry aspetta che i suoi dati li converta il server, ma il server non è " +
+      "stato preparato: intanto al TAK Server non arriva niente. In «Gestisci il Raspberry», alla voce «Chi converte», " +
+      "scegli «Il server» e salva."));
+  } else if (d && !nelServer && p.conversione && d.impostazioni && d.impostazioni.conversione === "gateway") {
+    capo.append(el("p", "spiega", p.conversione_via
+      ? "Il Raspberry converte di nuovo da solo: il convertitore del server si spegne al prossimo comando."
+      : "Il server è pronto a convertire i dati di questo gateway, ma il Raspberry non è ancora passato: per ora " +
+        "converte lui, come sempre. Se dura, in «Gestisci il Raspberry» salva di nuovo la scelta."));
+  }
+  if (d && nelServer && d.conversione.errore) {
+    capo.append(el("p", "avviso", "Conversione nel server ferma: " + String(d.conversione.errore) + "."));
+  }
   if (d && d.inoltro && d.inoltro.errore) {
     // dalla 1.25.0: chiesto con --inoltro ma non partito; il lavoro di sempre del gateway non ne risente
     capo.append(el("p", "spiega", "La copia dei pacchetti verso altri server è spenta: " + String(d.inoltro.errore) + "."));
@@ -431,7 +455,9 @@ function disegnaPonte(p) {
   if (d) {
     const tutti = {voci: [], append(x) { this.voci.push(x); }};
     const tak = d.tak || {};
-    fatto(tutti, "TAK Server", tak.collegato ? "collegato da " + durata(d.ora - tak.dal) : "non collegato", tak.collegato ? "" : "guasto");
+    fatto(tutti, "TAK Server", (tak.collegato ? "collegato da " + durata(d.ora - tak.dal) : "non collegato") +
+                               (nelServer ? " (converte il server" + (tak.server ? ", " + tak.server : "") + ")" : ""),
+          tak.collegato ? "" : "guasto");
     fatto(tutti, "Radio del gateway", (d.nodo.collegato ? "collegata, " : (d.pausa && d.pausa.attiva ? "lasciata alla gestione, " : "non collegata, ")) + (d.nodo.preset || ""));
     const sentite = Array.isArray(d.radio) ? d.radio.length : 0, sullaMappa = d.radio_sulla_mappa || 0;
     fatto(tutti, "Sulla mappa TAK", sullaMappa + " radio adesso" +
@@ -479,6 +505,8 @@ function disegnaRichiesta(r) {
                             giornoOra(r.arrivata) + (r.versione ? " (mesh2tak " + r.versione + ")" : "")));
   if (r.ascolto) chi.append(el("p", "da", "Chiede solo di essere ascoltato: lavora per un altro server e qui manderà " +
                                           "una copia dei pacchetti che riceve dalla radio, convertiti da questo server."));
+  if (r.conversione) chi.append(el("p", "da", "Chiede che i suoi dati li converta questo server: non ha un suo " +
+                                              "collegamento al TAK Server, manda qui i pacchetti della radio."));
   if (r.sostituisce) chi.append(el("p", "avviso", "C'è già un gateway " + r.nome + " nella rete: un altro Raspberry, o questo reinstallato. " +
                                                   "Sostituendo, questo Raspberry prende il suo posto e quello vecchio non entra più."));
   if (r.stesso_nome) chi.append(el("p", "avviso", "C'è un'altra richiesta con lo stesso nome: approva solo quella con il codice giusto."));

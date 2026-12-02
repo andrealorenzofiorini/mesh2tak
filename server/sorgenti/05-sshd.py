@@ -36,18 +36,21 @@ def testo_dropin() -> str:
     ])
 
 
-def riga_autorizzata(chiave: str, porta: int) -> str:
-    return (f'restrict,port-forwarding,permitlisten="127.0.0.1:{porta}",command="{comando_ponte()}" '
-            f"{chiave}\n")
+def riga_autorizzata(chiave: str, porta) -> str:
+    """Il gateway puo' solo tenere aperto il suo tunnel, verso la sua porta. Dalla 1.27.0 le porte possono essere
+    due: la pagina del gateway e, con la conversione nel server, i suoi pacchetti."""
+    porte = [porta] if isinstance(porta, int) else list(porta)
+    ascolti = ",".join(f'permitlisten="127.0.0.1:{x}"' for x in porte)
+    return f'restrict,port-forwarding,{ascolti},command="{comando_ponte()}" {chiave}\n'
 
 
 def stessa_chiave_e_porta(vecchia: Optional[str], nuova: str) -> bool:
     """Le due righe di authorized_keys hanno la stessa chiave e la stessa porta (cambia solo il comando): il
     tunnel aperto puo' restare."""
     def parti(riga: str) -> Tuple[str, str]:
-        m = re.search(r'permitlisten="([^"]*)"', riga or "")
+        m = re.findall(r'permitlisten="([^"]*)"', riga or "")
         k = re.search(r"(ssh-ed25519 [A-Za-z0-9+/=]+)", riga or "")
-        return (m.group(1) if m else "", k.group(1) if k else "")
+        return (",".join(m), k.group(1) if k else "")
     a, b = parti(vecchia or ""), parti(nuova)
     return bool(a[0] and a[1]) and a == b
 

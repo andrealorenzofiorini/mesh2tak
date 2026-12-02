@@ -335,7 +335,10 @@ IMPOSTAZIONI = {
     "pausa_massima_min": ("gestione", "numero", 1, 240),
     # dalla 1.26.0: gli altri server a cui va una copia dei pacchetti ("" = nessuno), vedi [inoltro]
     "inoltro_reti": ("inoltro", "reti", None, None),
+    # dalla 1.27.0: chi converte i pacchetti per il TAK Server, il gateway (come sempre) o il server della rete
+    "conversione": ("tak", "conversione", None, None),
 }
+CONVERSIONI = ("gateway", "server")
 NOMI_NEL_FILE = {"inoltro_reti": "reti"}       # dove il nome nel file non e' quello dell'impostazione
 RE_RETI = re.compile(r"^https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(,https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?){0,3}$")
 RE_UTENTE = re.compile(r"^ponte-[a-z0-9-]{1,30}$")
@@ -602,6 +605,8 @@ def controlla_impostazioni(d) -> Dict[str, object]:
             ok = isinstance(v, bool)
         elif tipo == "reti":
             ok = isinstance(v, str) and (v == "" or bool(RE_RETI.match(v))) and len(set(v.split(","))) == len(v.split(","))
+        elif tipo == "conversione":
+            ok = isinstance(v, str) and v in CONVERSIONI
         else:
             ok = (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
                   and minimo <= v <= massimo)
@@ -623,6 +628,24 @@ def controlla_inoltro(reti: str) -> None:
         raise Errore("per mandare una copia ad altri server il gateway deve avere nome e chiave nella rete")
     if principale and principale in reti.split(","):
         raise Errore("tra gli altri server c'e' la pagina della rete di questo gateway: li' c'e' gia'")
+
+
+def controlla_conversione(dove: str) -> None:
+    """Chi converte, chiesto dalla pagina: al server si puo' affidare solo se il gateway e' collegato alla rete; al
+    gateway si torna solo se ha ancora il suo certificato del TAK Server (uno nato 'server' non l'ha mai avuto)."""
+    cfg = configurazione()
+    if dove == "server":
+        nome = cfg.get("accesso_esterno", "nome", fallback="").strip()
+        chiave = cfg.get("accesso_esterno", "chiave", fallback="/etc/mesh2tak/accesso/chiave").strip()
+        if not si(cfg, "accesso_esterno", "attivo") or not nome or not os.path.isfile(chiave):
+            raise Errore("per affidare la conversione al server il gateway deve essere collegato alla pagina della rete")
+        return
+    host = cfg.get("tak", "host", fallback="").strip()
+    certificato = cfg.get("tak", "certificato", fallback="/etc/mesh2tak/client.pem").strip()
+    chiave = cfg.get("tak", "chiave", fallback="/etc/mesh2tak/client.key").strip()
+    if not host or not os.path.isfile(certificato) or not os.path.isfile(chiave):
+        raise Errore("questo gateway non ha un suo certificato del TAK Server: per convertire da solo va reinstallato "
+                     "con il pacchetto del TAK Server")
 
 
 def testo_valore(v) -> str:
@@ -659,6 +682,8 @@ def cambia_impostazioni(testo: str, valori: Dict[str, object]) -> Tuple[str, Lis
             righe[dove] = (m.group(1) + nuovo + (m.group(3) or "") + m.group(4)) if m else f"{chiave} = {nuovo}\n"
         elif impostazione == "inoltro_reti" and not nuovo:
             continue                             # spenta ed e' gia' spenta: niente da scrivere
+        elif impostazione == "conversione" and nuovo == "gateway":
+            continue                             # converte il gateway, ed e' gia' cosi': niente da scrivere
         elif fine_sezione is not None:
             while fine_sezione > 0 and not righe[fine_sezione].strip():
                 fine_sezione -= 1                # dopo l'ultima riga piena della sezione
@@ -668,6 +693,9 @@ def cambia_impostazioni(testo: str, valori: Dict[str, object]) -> Tuple[str, Lis
         if impostazione == "inoltro_reti":
             cambiate.append(f"copia dei pacchetti anche a {nuovo.replace(',', ', ')}" if nuovo else
                             "copia dei pacchetti verso altri server spenta")
+        elif impostazione == "conversione":
+            cambiate.append("i pacchetti li converte il server della rete" if nuovo == "server" else
+                            "i pacchetti li converte di nuovo il gateway")
         else:
             cambiate.append(f"{chiave} = {nuovo}")
     return "".join(righe), cambiate
@@ -684,6 +712,8 @@ def azione_impostazioni(a: dict, reg: dict) -> Tuple[str, str]:
     valori = controlla_impostazioni(a["valori"])
     if "inoltro_reti" in valori:
         controlla_inoltro(str(valori["inoltro_reti"]))
+    if "conversione" in valori:
+        controlla_conversione(str(valori["conversione"]))
     try:
         with open(CONF, encoding="utf-8") as f:
             prima = f.read()

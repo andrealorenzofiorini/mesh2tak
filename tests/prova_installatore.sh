@@ -448,6 +448,24 @@ sed -i 's#^reti = .*#reti = #' /etc/mesh2tak/mesh2tak.conf
 esegui boot2 /tmp/pi-run3e5c.log; U3E5C=$?
 controlla "spenta dalla pagina: a un aggiornamento resta spenta" '[ $U3E5C = 0 ] && ! grep -q "^\[inoltro\]" /etc/mesh2tak/mesh2tak.conf'
 
+echo "== 3e5d conversione nel server (1.27.0): spenta finche' non la si sceglie, e resta agli aggiornamenti"
+controlla "di serie converte il gateway" 'grep -qx "conversione = gateway" /etc/mesh2tak/mesh2tak.conf && grep -q "avviato: TAK Server" "$STUB/servizio.log"'
+esegui boot2 /tmp/pi-run3e5d.log --conversione=altrove; U3E5D=$?
+controlla "un valore che non esiste viene rifiutato e non cambia niente" '[ $U3E5D != 0 ] && grep -q "Con --conversione si sceglie" /tmp/pi-run3e5d.log && grep -qx "conversione = gateway" /etc/mesh2tak/mesh2tak.conf'
+: > "$STUB/servizio.log"
+esegui boot2 /tmp/pi-run3e5e.log --conversione=server; U3E5E=$?
+controlla "--conversione=server: lo scrive nella configurazione, il certificato di prima resta" '[ $U3E5E = 0 ] && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf && [ -f /etc/mesh2tak/client.pem ] && [ -f /etc/mesh2tak/client.key ] && grep -qx "nome = casa" /etc/mesh2tak/mesh2tak.conf'
+controlla "il gateway parte senza cercare il TAK Server" 'sleep 3; grep -q "i pacchetti li converte il server della rete" "$STUB/servizio.log" && ! grep -q "Collegato al TAK Server" "$STUB/servizio.log" && ! grep -q "avviato: TAK Server" "$STUB/servizio.log"'
+controlla "la prova finale non cerca il TAK Server e non avvisa" 'grep -q "li converte il server della rete, che parla lui con il" /tmp/pi-run3e5e.log && ! grep -q "Il TAK Server non ha accettato" /tmp/pi-run3e5e.log && ! grep -q -e "✘" -e Traceback /tmp/pi-run3e5e.log'
+esegui boot2 /tmp/pi-run3e5f.log; U3E5F=$?
+controlla "a un rilancio senza opzioni resta nel server" '[ $U3E5F = 0 ] && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf'
+# dalla pagina della rete ("Gestisci il Raspberry") la scelta si scrive nella configurazione: un aggiornamento la rispetta
+sed -i 's#^conversione = .*#conversione = gateway#' /etc/mesh2tak/mesh2tak.conf
+: > "$STUB/servizio.log"
+esegui boot2 /tmp/pi-run3e5g.log; U3E5G=$?
+controlla "riportata al gateway dalla pagina: a un aggiornamento resta al gateway" '[ $U3E5G = 0 ] && grep -qx "conversione = gateway" /etc/mesh2tak/mesh2tak.conf && grep -qx "CONVERSIONE=gateway" /etc/mesh2tak/installazione.conf'
+controlla "e il gateway parla di nuovo con il TAK Server" 'sleep 3; grep -q "avviato: TAK Server" "$STUB/servizio.log"'
+
 echo "== 3e6 Wi-Fi del gateway (1.24.0): senza rete il Raspberry apre un suo Wi-Fi per scegliere la rete"
 controlla "senza NetworkManager non si installa niente" 'grep -q "Wi-Fi del gateway: non attivo (su questo sistema" /tmp/pi-run3e5c.log && [ ! -e /etc/systemd/system/mesh2tak-wifi.service ] && [ ! -e /etc/mesh2tak/wifi-configura.conf ]'
 touch "$STUB/networkmanager"
@@ -655,6 +673,33 @@ sleep 8
 controlla "gateway nuovo della 1.9.0-1.11.0: all'aggiornamento diventa Gateway CNSAS Deposito (GDEP)" '[ $UUN = 0 ] && [ "$(radio "d[\"nome\"], d[\"nome_breve\"]")" = "('"'"'Gateway CNSAS Deposito'"'"', '"'"'GDEP'"'"')" ] && grep -q "nome nuovo del nodo: .Gateway CNSAS Deposito. (sigla GDEP)" /tmp/pi-run-usb-nomi.log && grep -qx "NOME_BREVE=GDEP" /etc/mesh2tak/installazione.conf'
 (cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-usb.log 2>&1)
 controlla "rimozione: ricorda di togliere il gateway dalla pagina della rete" 'grep -q "su https://meshtastic.prova.lan, .Togli dalla rete. sotto deposito" /tmp/pi-rim-usb.log && [ ! -e /usr/local/bin/mesh2tak-accesso ]'
+
+echo "== conversione nel server (1.27.0): gateway nuovo, senza il certificato del TAK Server"
+rm -f "$STUB/servizio.log" "$STUB/mesh2tak.pid" /root/canale-meshtastic.txt; : > "$STUB/chiamate.log"
+python3 -m venv --system-site-packages /opt/mesh2tak/venv   # la rimozione ha tolto anche il venv di prova
+cp -r "$MT/meshtastic" "$SRC/pypubsub/src/pubsub" "$SRC/pyserial/serial" "$SRC/takpacket-sdk/python/src/meshtastic_tak" \
+  "$SRC/zstd-target/zstandard" "$SP/"; metadati_tak; chmod -R a+rX /opt/mesh2tak
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb2 \
+  MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
+  MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" MESH2TAK_ACCESSO_RETE=https://meshtastic.prova.lan \
+  bash "$INST" --conversione=server --accesso-esterno=campo </dev/null > /tmp/pi-run-conv.log 2>&1); UC=$?
+sleep 8
+controlla "si installa senza pacchetto del TAK Server" '[ $UC = 0 ] && grep -q "qui il certificato del TAK Server non serve" /tmp/pi-run-conv.log && [ ! -e /etc/mesh2tak/client.pem ] && [ ! -e /etc/mesh2tak/client.key ]'
+controlla "nella configurazione: converte il server, nessun TAK Server" 'grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf && grep -q "^host = *$" /etc/mesh2tak/mesh2tak.conf && grep -qx "nome = campo" /etc/mesh2tak/mesh2tak.conf'
+controlla "il gateway parte, si collega alla radio e cerca solo il server della rete" 'grep -q "i pacchetti li converte il server della rete https://meshtastic.prova.lan" "$STUB/servizio.log" && grep -q "Collegato al nodo Meshtastic" "$STUB/servizio.log" && grep -q "Accesso da internet: gateway .campo." "$STUB/servizio.log" && ! grep -q "TAK Server 127" "$STUB/servizio.log"'
+controlla "alla fine dice chi converte, senza avvisi sul TAK Server" 'grep -q "li converte il server della rete https://meshtastic.prova.lan" /tmp/pi-run-conv.log && ! grep -q "Il TAK Server non ha accettato" /tmp/pi-run-conv.log && ! grep -q "lettura e scrittura (BOTH)" /tmp/pi-run-conv.log'
+controlla "nessun errore o traceback" '! grep -q -e "✘" -e Traceback /tmp/pi-run-conv.log && ! grep -q Traceback "$STUB/servizio.log"'
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb2 \
+  MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" </dev/null > /tmp/pi-run-conv2.log 2>&1); UC2=$?
+sleep 8
+controlla "un aggiornamento non chiede il certificato e lascia la scelta" '[ $UC2 = 0 ] && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf && [ ! -e /etc/mesh2tak/client.pem ] && ! grep -q -e "✘" -e Traceback /tmp/pi-run-conv2.log'
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb2 \
+  MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --conversione=gateway </dev/null > /tmp/pi-run-conv3.log 2>&1); UC3=$?
+controlla "tornare al gateway senza certificato: si ferma e dice che cosa serve" '[ $UC3 != 0 ] && grep -q "Per --conversione=gateway serve il certificato del TAK Server" /tmp/pi-run-conv3.log && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf'
+(cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-conv.log 2>&1)
 pkill -f 'fake_node[.]py --porta 4403 --nuovo --primo-scenario 99 --stato'
 
 echo "== scheda RAK6421 sui pin (in config.txt e' rimasta una riga spi0-0cs di un'altra scheda)"
