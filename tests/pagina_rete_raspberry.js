@@ -26,6 +26,7 @@ let p = null;
   r.squadra = await p.$eval('#rp-squadra', e => e.value);
   r.validita = await p.$eval('#rp-validita', e => e.value);
   r.invio = await p.$eval('#rp-invio', e => e.checked);
+  r.copia = await p.$eval('#rp-copia', e => e.value);       // dalla 1.26.0: la copia verso altri server
   r.certificato = await p.innerText('#raspberry-dentro form:has(#rp-pacchetto) .spiegazione');
   r.comandiPrima = await p.$$eval('#raspberry-comandi li', x => x.map(e => e.innerText));
   // il registro: il comando va al Raspberry, che lo raccoglie; poi la pagina lo legge dal tunnel

@@ -363,6 +363,57 @@ def test_cambia_impostazioni_aggiunge_quelle_che_mancano():
     assert aggiorna.testo_valore(0.5) == "0.5" and aggiorna.testo_valore(3.001) == "3" and aggiorna.testo_valore(True) == "si"
 
 
+# ---- dalla 1.26.0: la copia dei pacchetti verso altri server si accende e si spegne dalla pagina ----
+
+def test_copia_verso_altri_server_accesa_e_spenta_dalla_pagina(pi):
+    (pi.t / "chiave").write_text("chiave del gateway (finta)\n")
+    pi.comanda("impostazioni", valori={"inoltro_reti": "https://rete.altro.lan,https://rete.terzo.lan:8443"})
+    pi.lancia()
+    e = pi.esiti()["0000000000000001"]
+    assert e["stato"] == "fatto", e
+    assert e["messaggio"] == ("impostazioni salvate: copia dei pacchetti anche a https://rete.altro.lan, "
+                              "https://rete.terzo.lan:8443")
+    assert pi.conf().endswith("\n[inoltro]\nreti = https://rete.altro.lan,https://rete.terzo.lan:8443\n")
+    assert "systemctl restart mesh2tak" in pi.fatte()
+    # cambiata: la riga si riscrive, la sezione resta una
+    pi.comanda("impostazioni", ident="0000000000000002", valori={"inoltro_reti": "https://rete.altro.lan"})
+    pi.lancia()
+    assert pi.conf().count("[inoltro]") == 1 and pi.conf().endswith("reti = https://rete.altro.lan\n")
+    # spenta: la riga resta, vuota (l'installatore la legge cosi' e non rimette la scelta vecchia)
+    pi.comanda("impostazioni", ident="0000000000000003", valori={"inoltro_reti": ""})
+    pi.lancia()
+    assert pi.esiti()["0000000000000003"]["messaggio"] == ("impostazioni salvate: copia dei pacchetti verso altri "
+                                                           "server spenta")
+    assert pi.conf().endswith("\n[inoltro]\nreti = \n")
+    import configparser
+    cfg = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=("#", ";"))
+    cfg.read_string(pi.conf())
+    assert cfg.get("inoltro", "reti") == ""
+
+
+def test_copia_verso_altri_server_valori_che_non_vanno(pi):
+    (pi.t / "chiave").write_text("chiave del gateway (finta)\n")
+    prima = pi.conf()
+    principale = prima.split("rete = ")[1].split("\n")[0]
+    sbagliati = ["http://non-cifrato.lan", "https://rete.altro.lan/percorso", "https://a.lan,https://a.lan",
+                 "https://a.lan,https://b.lan,https://c.lan,https://d.lan,https://e.lan", "rete.altro.lan",
+                 "https://rete.altro.lan; rm -rf /", ["https://rete.altro.lan"], principale]
+    for i, v in enumerate(sbagliati, 1):
+        pi.comanda("impostazioni", ident=f"000000000000000{i}", valori={"inoltro_reti": v})
+    pi.lancia()
+    e = pi.esiti()
+    assert [e[f"000000000000000{i}"]["stato"] for i in range(1, len(sbagliati) + 1)] == ["errore"] * len(sbagliati), e
+    assert "li' c'e' gia'" in e[f"000000000000000{len(sbagliati)}"]["messaggio"]
+    assert pi.conf() == prima and pi.fatte() == []
+    # senza la chiave del gateway (non e' nella rete) non si accende
+    (pi.t / "chiave").unlink()
+    pi.comanda("impostazioni", ident="0000000000000009", valori={"inoltro_reti": "https://rete.altro.lan"})
+    pi.lancia()
+    assert "nome e chiave" in pi.esiti()["0000000000000009"]["messaggio"] and pi.conf() == prima
+    # gia' spenta e chiesta spenta: niente da cambiare, niente riavvio
+    assert aggiorna.cambia_impostazioni("[mappa]\nsquadra = Cyan\n", {"inoltro_reti": ""}) == ("[mappa]\nsquadra = Cyan\n", [])
+
+
 # ---- lato ponte (utente mesh2tak): l'avviso dal tunnel e il registro per la pagina ----
 
 def test_l_avviso_dal_tunnel_non_si_perde(gestione, tmp_path):

@@ -405,8 +405,13 @@ function disegnaPonte(p) {
   if (v.spiega) capo.append(el("p", "spiega", v.spiega));
   if (d && d.inoltro && Array.isArray(d.inoltro.server) && d.inoltro.server.length) {
     // dalla 1.23.0: gli altri server a cui il gateway manda una copia dei pacchetti (in ascolto, non lo comandano)
+    // (dalla 1.26.0 dice anche a che punto e': la richiesta sull'altro server si approva con questo codice)
+    const aChePunto = (x) => x.collegato ? "collegato" :
+      x.richiesta === "in_attesa" ? "in attesa di essere approvato sulla pagina di quel server, codice di controllo " + (x.controllo || "?") :
+      x.richiesta === "rifiutata" ? "rifiutato da quel server" :
+      x.richiesta === "server_da_preparare" ? "quel server non riceve richieste: l'indirizzo è giusto?" : "non collegato";
     capo.append(el("p", "spiega", "Manda una copia dei pacchetti anche a: " + d.inoltro.server.map((x) =>
-      String(x.rete || "").replace(/^https:\/\//, "") + (x.collegato ? " (collegato)" : " (non collegato)")).join(", ") + "."));
+      String(x.rete || "").replace(/^https:\/\//, "") + " (" + aChePunto(x) + ")").join(", ") + "."));
   }
   if (d && d.inoltro && d.inoltro.errore) {
     // dalla 1.25.0: chiesto con --inoltro ma non partito; il lavoro di sempre del gateway non ne risente

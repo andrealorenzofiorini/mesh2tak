@@ -440,9 +440,16 @@ esegui boot2 /tmp/pi-run3e4.log --inoltro=http://non-cifrato.lan; U3E4=$?
 controlla "un indirizzo non https viene rifiutato e non cambia niente" '[ $U3E4 != 0 ] && grep -q "Indirizzo non valido per --inoltro" /tmp/pi-run3e4.log && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf'
 esegui boot2 /tmp/pi-run3e5.log --inoltro=no; U3E5=$?
 controlla "--inoltro=no lo spegne" '[ $U3E5 = 0 ] && ! grep -q "^\[inoltro\]" /etc/mesh2tak/mesh2tak.conf'
+# dalla 1.26.0 la copia verso altri server si cambia anche dalla pagina della rete, che scrive nella configurazione
+printf '\n[inoltro]\nreti = https://rete.pagina.lan\n' >> /etc/mesh2tak/mesh2tak.conf
+esegui boot2 /tmp/pi-run3e5b.log; U3E5B=$?
+controlla "accesa dalla pagina: a un aggiornamento resta" '[ $U3E5B = 0 ] && grep -qx "reti = https://rete.pagina.lan" /etc/mesh2tak/mesh2tak.conf && [ "$(grep -c "^\[inoltro\]" /etc/mesh2tak/mesh2tak.conf)" = 1 ]'
+sed -i 's#^reti = .*#reti = #' /etc/mesh2tak/mesh2tak.conf
+esegui boot2 /tmp/pi-run3e5c.log; U3E5C=$?
+controlla "spenta dalla pagina: a un aggiornamento resta spenta" '[ $U3E5C = 0 ] && ! grep -q "^\[inoltro\]" /etc/mesh2tak/mesh2tak.conf'
 
 echo "== 3e6 Wi-Fi del gateway (1.24.0): senza rete il Raspberry apre un suo Wi-Fi per scegliere la rete"
-controlla "senza NetworkManager non si installa niente" 'grep -q "Wi-Fi del gateway: non attivo (su questo sistema" /tmp/pi-run3e5.log && [ ! -e /etc/systemd/system/mesh2tak-wifi.service ] && [ ! -e /etc/mesh2tak/wifi-configura.conf ]'
+controlla "senza NetworkManager non si installa niente" 'grep -q "Wi-Fi del gateway: non attivo (su questo sistema" /tmp/pi-run3e5c.log && [ ! -e /etc/systemd/system/mesh2tak-wifi.service ] && [ ! -e /etc/mesh2tak/wifi-configura.conf ]'
 touch "$STUB/networkmanager"
 esegui boot2 /tmp/pi-run3e6.log; U3E6=$?
 controlla "senza scheda Wi-Fi non si installa niente" '[ $U3E6 = 0 ] && grep -q "questo Raspberry non ha una scheda Wi-Fi" /tmp/pi-run3e6.log && [ ! -e /etc/systemd/system/mesh2tak-wifi.service ]'

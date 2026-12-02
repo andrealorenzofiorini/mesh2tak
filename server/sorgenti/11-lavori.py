@@ -433,6 +433,9 @@ def valida_impostazioni_ponte(d) -> dict:
             buono = v in SQUADRE_TAK
         elif tipo == "si_no":
             buono = isinstance(v, bool)
+        elif tipo == "reti":
+            buono = (isinstance(v, str) and (v == "" or bool(RE_RETI_INOLTRO.match(v)))
+                     and len(set(v.split(","))) == len(v.split(",")))
         else:
             buono = (isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and minimo <= v <= massimo)
         if not buono:
@@ -445,7 +448,9 @@ NOMI_IMPOSTAZIONI = {"squadra": "il colore della squadra", "validita_min": "i mi
                      "aggiornamento_min": "ogni quanti minuti ripetere le posizioni",
                      "errore_massimo_m": "l'errore massimo delle posizioni", "includi_ponte": "il Raspberry sulla mappa",
                      "invio": "l'invio alle radio", "tempo_radio_percento": "il tempo radio",
-                     "pausa_massima_min": "la pausa massima"}
+                     "pausa_massima_min": "la pausa massima",
+                     "inoltro_reti": "gli altri server a cui mandare una copia (indirizzi tipo "
+                                     "https://rete.altrodominio.it, al massimo 4)"}
 
 
 def leggi_lavoro(percorso: str) -> Optional[dict]:

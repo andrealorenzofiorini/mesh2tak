@@ -416,6 +416,16 @@ fi
 if [ -n "${WIFI_GATEWAY_DATO:-}" ] && [ "$WIFI_GATEWAY_DATO" != "$WIFI_GATEWAY" ]; then
   WIFI_GATEWAY="$WIFI_GATEWAY_DATO"; CAMBIO_STATO=1
 fi
+# Dalla 1.26.0 la copia verso altri server si accende e si spegne anche dalla pagina della rete ("Gestisci il
+# Raspberry"), che scrive 'reti' nella configurazione: se li' c'e' una riga 'reti', vale quella (anche vuota = spenta).
+# Senza, un aggiornamento rimetterebbe la scelta fatta l'ultima volta dal terminale.
+if [ -z "${INOLTRO_DATO:-}" ] && [ -f "$CONF" ] && grep -Eq '^[[:space:]]*reti[[:space:]]*=' "$CONF"; then
+  RETI_NEL_FILE=$(sed -n 's/^[[:space:]]*reti[[:space:]]*=[[:space:]]*\([^#;]*\).*/\1/p' "$CONF" | head -n1 | tr -d ' \t\r')
+  if [ "$RETI_NEL_FILE" != "$INOLTRO_RETI" ] && { [ -z "$RETI_NEL_FILE" ] || printf '%s' "$RETI_NEL_FILE" \
+       | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(,https://[A-Za-z0-9.-]+(:[0-9]+)?){0,3}$'; }; then
+    INOLTRO_RETI="$RETI_NEL_FILE"; CAMBIO_STATO=1
+  fi
+fi
 if [ -n "${INOLTRO_DATO:-}" ]; then
   if [ "$INOLTRO_DATO" = no ]; then
     INOLTRO_RETI=""
@@ -1223,6 +1233,7 @@ EOF
 # Una copia dei pacchetti ricevuti dalla radio anche a questi server, che li convertono per il loro TAK Server.
 # Ascoltano soltanto: da li' non si comanda ne' il gateway ne' la radio. Il lavoro di sempre non cambia.
 # Si cambia con:  sudo bash installa-ponte-meshtastic.sh --inoltro=https://...   (--inoltro=no lo spegne)
+# o, dalla 1.26.0, dalla pagina della rete: scheda del gateway, "Gestisci il Raspberry", "Impostazioni".
 reti = $INOLTRO_RETI
 EOF
   fi

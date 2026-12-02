@@ -46,13 +46,15 @@ def chiave_ssh(cartella):
 
 def test_il_server_converte_quello_che_il_gateway_inoltra(pki, tmp_path, tak_finto, nodo_finto):
     tak_di_sempre, tak_altro = tak_finto(), tak_finto()
-    porta_inoltro, porta_pagina = porta_libera(), porta_libera()
+    porta_inoltro, porta_pagina, porta_pagina_gw = porta_libera(), porta_libera(), porta_libera()
     (tmp_path / "gw").mkdir()
     (tmp_path / "srv").mkdir()
     conf_gw = scrivi_config(tmp_path / "gw" / "c.ini", pki, tak_di_sempre.porta, nodo_finto, tmp_path / "diz",
                             accesso_esterno__nome="casa", accesso_esterno__rete="https://127.0.0.1:9",
                             accesso_esterno__chiave=chiave_ssh(tmp_path / "gw"),
-                            inoltro__reti="https://altro.invalid", inoltro__porta=porta_inoltro)
+                            inoltro__reti="https://altro.invalid", inoltro__porta=porta_inoltro,
+                            gestione__attiva="si", gestione__porta_pagina=porta_pagina_gw, gestione__porta_app=4403,
+                            gestione__certificato=pki / "takserver-chain.pem", gestione__chiave=pki / "takserver.key")
     conf_srv = scrivi_config(tmp_path / "srv" / "c.ini", pki, tak_altro.porta, 0, tmp_path / "diz",
                              meshtastic__collegamento=f"inoltro:http://127.0.0.1:{porta_inoltro}",
                              gestione__attiva="si", gestione__porta_pagina=porta_pagina,
@@ -83,6 +85,12 @@ def test_il_server_converte_quello_che_il_gateway_inoltra(pki, tmp_path, tak_fin
         assert stato["ascolto"] is True and stato["sistema"] is None and stato["gestione"]["radio"] is False
         assert stato["nodo"]["collegato"] is True and stato["impostazioni"]["invio"] is False
         assert stato["inoltro"] is None
+        # dalla 1.26.0 la pagina della rete legge (e cambia) a chi va la copia
+        with apri.open(f"https://127.0.0.1:{porta_pagina_gw}/mesh2tak/stato.json", timeout=10) as r:
+            del_gateway = json.loads(r.read().decode())
+        assert del_gateway["impostazioni"]["inoltro_reti"] == "https://altro.invalid"
+        assert del_gateway["inoltro"]["server"][0]["rete"] == "https://altro.invalid"
+        assert stato["impostazioni"]["inoltro_reti"] == ""
         # dalla porta dell'inoltro non esce altro che i pacchetti: niente pagina, niente comandi
         d = leggi(f"http://127.0.0.1:{porta_inoltro}/inoltro/descrizione.json")
         assert d["nodo"]["canali"] and "psk" not in json.dumps(d).lower()

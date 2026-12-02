@@ -3,6 +3,13 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.26.0
+
+- La copia dei pacchetti verso un altro server (un gateway che lavora per il suo server e in più si fa ascoltare da un altro) ora **si accende e si spegne dalla pagina della rete**: scheda del gateway, «Gestisci il Raspberry», «Impostazioni», campo «Manda una copia dei pacchetti della radio anche a». Si scrive l'indirizzo della pagina della rete dell'altro server e si salva; vuoto la spegne. Prima serviva un comando sul Raspberry (che funziona ancora).
+- Dopo il salvataggio la scheda del gateway dice a che punto è: in attesa di essere approvato sull'altro server, con il **codice di controllo** da confrontare prima di approvare, poi collegato.
+- La scelta fatta dalla pagina resta agli aggiornamenti del gateway.
+- Si fa dalla pagina del server per cui il gateway lavora, non da quella del server che ascolta. Servono la 1.26.0 sul gateway e su quel server; sull'altro server non cambia niente.
+
 ## 1.25.0
 
 - **Le app TAK con radio a firmware 2.7 (ATAK con il plugin Meshtastic, ICARO) ora arrivano al TAK Server.** Una radio in ruolo TAK comprime nomi e chat prima di trasmettere; il gateway buttava quei pacchetti come illeggibili, quindi posizioni e chat mandate in radio da quelle app non comparivano. Ora li legge. Vale anche per i tracker (ruolo TAK_TRACKER).

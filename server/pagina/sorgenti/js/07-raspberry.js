@@ -149,6 +149,12 @@ function moduloImpostazioniPonte(a, d) {
   const ponte = casella("rp-ponte", "Mostra il Raspberry sulla mappa", imp.includi_ponte);
   const invio = casella("rp-invio", "Manda alle radio chat, segnaposti e allarmi che arrivano dal TAK Server", imp.invio,
                         "Serve un certificato con lettura e scrittura sul canale della squadra.");
+  // dalla 1.26.0: la copia dei pacchetti verso altri server (prima solo con un comando sul Raspberry). C'e' solo se il
+  // gateway la conosce.
+  const copia = el("input");
+  Object.assign(copia, {id: "rp-copia", type: "text", autocomplete: "off", spellcheck: false,
+                        placeholder: "vuoto = a nessuno"});
+  copia.value = String(imp.inoltro_reti || "").split(",").map(x => x.replace(/^https:\/\//, "")).join(", ");
   const salva = el("button", "bottone piccolo", "Salva le impostazioni");
   salva.type = "submit";
   f.append(...campo("Colore delle radio sulla mappa", squadra, "il colore della squadra su ATAK e TAK Aware"),
@@ -159,13 +165,29 @@ function moduloImpostazioniPonte(a, d) {
            ponte.l, invio.l,
            ...campo("Tempo radio massimo per gli invii alle radio (%)", tempo,
                     "la legge permette al massimo il 10%: il resto serve alla squadra"),
-           ...campo("Pausa massima del gateway quando si gestisce la radio dal browser (minuti)", pausa),
-           el("p"), salva);
+           ...campo("Pausa massima del gateway quando si gestisce la radio dal browser (minuti)", pausa));
+  if (typeof imp.inoltro_reti === "string") {
+    f.append(...campo("Manda una copia dei pacchetti della radio anche a (pagina della rete di un altro server)", copia,
+                      "es. rete.altrodominio.it; più di uno separati da virgole, al massimo 4. L'altro server ascolta " +
+                      "soltanto e non comanda niente: sulla sua pagina la richiesta va approvata con il codice di " +
+                      "controllo, che dopo il salvataggio compare sulla scheda di questo gateway."));
+  }
+  f.append(el("p"), salva);
   f.addEventListener("submit", ev => {
     ev.preventDefault();
     const nuovi = {squadra: squadra.value, validita_min: Number(validita.value), aggiornamento_min: Number(ripeti.value),
                    errore_massimo_m: Number(errore.value), includi_ponte: ponte.i.checked, invio: invio.i.checked,
                    tempo_radio_percento: Number(tempo.value), pausa_massima_min: Number(pausa.value)};
+    if (typeof imp.inoltro_reti === "string") {
+      const reti = [...new Set(copia.value.split(/[\s,;]+/).map(x => x.trim().replace(/\/+$/, "")).filter(Boolean)
+                                .map(x => "https://" + x.replace(/^https?:\/\//i, "")))];
+      if (reti.length > 4 || reti.some(x => !/^https:\/\/[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?$/.test(x))) {
+        statoRaspberry("L'indirizzo dell'altro server non è scritto bene: serve quello della sua pagina della rete, " +
+                       "per esempio rete.altrodominio.it (al massimo 4, separati da virgole).", "errore");
+        return;
+      }
+      nuovi.inoltro_reti = reti.join(",");
+    }
     const cambiati = Object.fromEntries(Object.entries(nuovi).filter(([k, v]) => v !== imp[k]));
     if (!Object.keys(cambiati).length) { statoRaspberry("Niente da salvare: le impostazioni sono già queste.", "fatto"); return; }
     if (!window.confirm("Il programma del gateway riparte con le impostazioni nuove: circa mezzo minuto. Se non riparte, " +

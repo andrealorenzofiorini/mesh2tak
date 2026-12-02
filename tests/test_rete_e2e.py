@@ -932,6 +932,7 @@ def test_6h_gestisci_il_raspberry_dal_browser(rete):
     assert r["sezioni"] == ["Riavvia", "Registro", "Impostazioni del gateway", "Certificato del TAK Server",
                             "Radio del gateway", "Ultimi comandi"]
     assert (r["squadra"], r["validita"], r["invio"]) == ("Cyan", "90", True)
+    assert r["copia"] == "", "dalla 1.26.0 c'e' il campo della copia verso altri server, vuoto finche' non la si accende"
     assert "valido fino al" in r["certificato"]
     assert "Registro del gateway" in r["registro"] and r["scarica"].startswith("registro-casa-")
     assert r["statoRegistro"].startswith("Registro pronto (")

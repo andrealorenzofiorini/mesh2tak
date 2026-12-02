@@ -36,7 +36,9 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                          "aggiornamento_min": cfg.aggiornamento_min, "errore_massimo_m": cfg.errore_massimo_m,
                          "includi_ponte": cfg.includi_ponte, "invio": cfg.invio_radio,
                          "tempo_radio_percento": cfg.tempo_radio_percento,
-                         "pausa_massima_min": cfg.gestione_pausa_massima_min},
+                         "pausa_massima_min": cfg.gestione_pausa_massima_min,
+                         # dalla 1.26.0: la copia verso altri server si accende e si spegne dalla pagina
+                         "inoltro_reti": cfg.inoltro_reti_scritte},
     })
     return s
 

@@ -333,7 +333,11 @@ IMPOSTAZIONI = {
     "invio": ("radio", "si_no", None, None),
     "tempo_radio_percento": ("radio", "numero", 0.5, 10),
     "pausa_massima_min": ("gestione", "numero", 1, 240),
+    # dalla 1.26.0: gli altri server a cui va una copia dei pacchetti ("" = nessuno), vedi [inoltro]
+    "inoltro_reti": ("inoltro", "reti", None, None),
 }
+NOMI_NEL_FILE = {"inoltro_reti": "reti"}       # dove il nome nel file non e' quello dell'impostazione
+RE_RETI = re.compile(r"^https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(,https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?){0,3}$")
 RE_UTENTE = re.compile(r"^ponte-[a-z0-9-]{1,30}$")
 RE_HOST = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 RE_CHIAVE_HOST = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|rsa-sha2-(?:256|512)|ssh-rsa) "
@@ -596,12 +600,29 @@ def controlla_impostazioni(d) -> Dict[str, object]:
             ok = v in SQUADRE
         elif tipo == "si_no":
             ok = isinstance(v, bool)
+        elif tipo == "reti":
+            ok = isinstance(v, str) and (v == "" or bool(RE_RETI.match(v))) and len(set(v.split(","))) == len(v.split(","))
         else:
             ok = (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
                   and minimo <= v <= massimo)
         if not ok:
             raise Errore(f"valore non valido per {k}")
     return dict(d)
+
+
+def controlla_inoltro(reti: str) -> None:
+    """La copia dei pacchetti verso altri server chiesta dalla pagina: il gateway deve essere nella rete (nome e
+    chiave), e tra gli altri server non ci puo' essere il suo."""
+    if not reti:
+        return
+    cfg = configurazione()
+    nome = cfg.get("accesso_esterno", "nome", fallback="").strip()
+    principale = cfg.get("accesso_esterno", "rete", fallback="").strip().rstrip("/")
+    chiave = cfg.get("accesso_esterno", "chiave", fallback="/etc/mesh2tak/accesso/chiave").strip()
+    if not nome or not os.path.isfile(chiave):
+        raise Errore("per mandare una copia ad altri server il gateway deve avere nome e chiave nella rete")
+    if principale and principale in reti.split(","):
+        raise Errore("tra gli altri server c'e' la pagina della rete di questo gateway: li' c'e' gia'")
 
 
 def testo_valore(v) -> str:
@@ -620,6 +641,7 @@ def cambia_impostazioni(testo: str, valori: Dict[str, object]) -> Tuple[str, Lis
     cambiate = []
     for chiave, valore in valori.items():
         sezione, nuovo = IMPOSTAZIONI[chiave][0], testo_valore(valore)
+        impostazione, chiave = chiave, NOMI_NEL_FILE.get(chiave, chiave)
         attuale, dove, fine_sezione = None, None, None
         for i, r in enumerate(righe):
             m = re.match(r"^\s*\[([^\]]+)\]\s*$", r)
@@ -635,13 +657,19 @@ def cambia_impostazioni(testo: str, valori: Dict[str, object]) -> Tuple[str, Lis
             if m and m.group(2) == nuovo:
                 continue
             righe[dove] = (m.group(1) + nuovo + (m.group(3) or "") + m.group(4)) if m else f"{chiave} = {nuovo}\n"
+        elif impostazione == "inoltro_reti" and not nuovo:
+            continue                             # spenta ed e' gia' spenta: niente da scrivere
         elif fine_sezione is not None:
             while fine_sezione > 0 and not righe[fine_sezione].strip():
                 fine_sezione -= 1                # dopo l'ultima riga piena della sezione
             righe.insert(fine_sezione + 1, f"{chiave} = {nuovo}\n")
         else:
             righe.extend(["\n", f"[{sezione}]\n", f"{chiave} = {nuovo}\n"])
-        cambiate.append(f"{chiave} = {nuovo}")
+        if impostazione == "inoltro_reti":
+            cambiate.append(f"copia dei pacchetti anche a {nuovo.replace(',', ', ')}" if nuovo else
+                            "copia dei pacchetti verso altri server spenta")
+        else:
+            cambiate.append(f"{chiave} = {nuovo}")
     return "".join(righe), cambiate
 
 
@@ -654,6 +682,8 @@ def scrivi_conf(testo: str) -> None:
 
 def azione_impostazioni(a: dict, reg: dict) -> Tuple[str, str]:
     valori = controlla_impostazioni(a["valori"])
+    if "inoltro_reti" in valori:
+        controlla_inoltro(str(valori["inoltro_reti"]))
     try:
         with open(CONF, encoding="utf-8") as f:
             prima = f.read()

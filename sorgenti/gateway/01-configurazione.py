@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-VERSIONE = "1.25.0"
+VERSIONE = "1.26.0"
 CONFIG_PREDEFINITA = "/etc/mesh2tak/mesh2tak.conf"
 
 log = logging.getLogger("mesh2tak")
@@ -154,6 +154,7 @@ class Config:
     inoltro_reti: Tuple[str, ...] = ()         # pagine della rete degli altri server, es. https://rete.altro.it
     inoltro_porta: int = 9447                  # solo sul Raspberry (127.0.0.1): ci arrivano i tunnel degli altri server
     inoltro_errore: str = ""                   # configurazione non valida: inoltro spento, il ponte lavora
+    inoltro_reti_scritte: str = ""             # dalla 1.26.0: 'reti' com'e' nel file, per la pagina della rete
 
 def _booleano(testo: str) -> bool:
     t = testo.strip().lower()
@@ -292,6 +293,7 @@ def carica_config(percorso: str) -> Config:
             errore = "serve la pagina del gateway: in [gestione] attiva = si e porta_pagina = 9443"
         if errore:
             cfg.accesso_attivo, cfg.accesso_errore = False, errore
+    cfg.inoltro_reti_scritte = ",".join(cfg.inoltro_reti)
     if cfg.inoltro_reti:
         # Facoltativo anche questo: un errore spegne solo l'inoltro verso gli altri server.
         errore = ""

@@ -45,7 +45,11 @@ def test_comandi_per_un_ponte_controllati(sv):
     for valori, errore in (({"tempo_radio_percento": 20}, "il tempo radio (da 0.5 a 10)"),
                            ({"squadra": "Rosa"}, "il colore della squadra"), ({}, "nessuna impostazione"),
                            ({"collegamento": "tcp:1.2.3.4:4403"}, "sconosciuta"), ({"validita_min": "90"}, "minuti"),
-                           ({"includi_ponte": 1}, "il Raspberry sulla mappa"), ({"validita_min": float("nan")}, "minuti")):
+                           ({"includi_ponte": 1}, "il Raspberry sulla mappa"), ({"validita_min": float("nan")}, "minuti"),
+                           # dalla 1.26.0: la copia verso altri server
+                           ({"inoltro_reti": "http://non-cifrato.lan"}, "altri server"),
+                           ({"inoltro_reti": "https://a.lan,https://a.lan"}, "altri server"),
+                           ({"inoltro_reti": "https://a.lan/x"}, "altri server"), ({"inoltro_reti": 3}, "altri server")):
         codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "impostazioni", "valori": valori}, "andrea")
         assert codice == 400 and errore in r["errore"], (valori, r)
     assert in_coda() == []
@@ -57,6 +61,8 @@ def test_comandi_per_un_ponte_controllati(sv):
     assert (lv["id"], lv["azione"], lv["nome"], lv["cosa"], lv["da"]) == (r["lavoro"], "azione-ponte", "casa",
                                                                          "impostazioni", "andrea")
     assert lv["valori"] == {"squadra": "Dark Blue", "invio": False, "validita_min": 120}
+    for buono in ("", "https://rete.altro.lan", "https://a.lan,https://b.lan:8443"):
+        assert rete.valida_impostazioni_ponte({"inoltro_reti": buono}) == {"inoltro_reti": buono}
     codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "riavvia-raspberry"}, "andrea")
     assert codice == 409 and "aspetta qualche secondo" in r["errore"], "un comando alla volta per gateway"
     assert sv.stato("andrea")["lavori"][0]["cosa"] == "impostazioni"
