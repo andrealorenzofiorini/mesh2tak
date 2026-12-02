@@ -13,6 +13,7 @@ pubblica la release con queste righe, che la pagina della rete mostra prima di a
 - Sul server serve, una volta sola, il certificato con cui il convertitore parla con il TAK Server (lo stesso dei gateway in ascolto): `sudo bash rete-meshtastic.sh certificato-convertitore --pacchetto FILE.zip`. Perché dal TAK Server arrivi qualcosa alle radio deve avere lettura e scrittura sul canale della squadra. Senza certificato la pagina si ferma prima di toccare il gateway e dice che cosa manca.
 - **Un gateway nuovo si può installare senza il certificato del TAK Server**: `sudo bash installa-ponte-meshtastic.sh --conversione=server --accesso-esterno`. La richiesta sulla pagina della rete dice che chiede la conversione al server. Un gateway nato così torna a convertire da solo solo dopo aver ricevuto un suo certificato (dalla pagina, «Certificato del TAK Server»). `--conversione=gateway` torna al Raspberry.
 - Un gateway in ascolto (che lavora per un altro server) resta com'era: lì si ascolta soltanto e non si trasmette niente.
+- MicroSD di scorta (`sudo mesh2tak-scorta`): non si ferma più con un errore se, appena scritta la tabella delle partizioni, il sistema ci mette un attimo a mostrarle.
 - Servono la 1.27.0 sul server e sul gateway: **prima il server, poi il gateway**.
 
 ## 1.26.0

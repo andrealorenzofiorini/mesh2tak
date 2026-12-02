@@ -267,11 +267,15 @@ def rileggi_partizioni(disco: str, attese: Dict[int, Tuple[int, int]]) -> Dict[i
             if giuste():
                 break
             time.sleep(0.25)
-    if not giuste():
-        raise Errore("il sistema non vede le partizioni nuove della microSD di scorta: staccala, riattaccala "
-                     "e rilancia")
-    p = partizioni(disco)
-    return {n: nodo(p[n]) for n in attese}
+    # Dopo la rilettura il sistema puo' togliere e rimettere le partizioni per un attimo (udev le riesamina): si
+    # aspetta che ci siano tutte, invece di cadere su quella che in quell'istante manca (dalla 1.27.0).
+    for _ in range(40):
+        p = partizioni(disco)
+        if all(n in p for n in attese) and giuste():
+            return {n: nodo(p[n]) for n in attese}
+        time.sleep(0.25)
+    raise Errore("il sistema non vede le partizioni nuove della microSD di scorta: staccala, riattaccala "
+                 "e rilancia")
 
 
 def blkid(dev: str, campo: str) -> str:
