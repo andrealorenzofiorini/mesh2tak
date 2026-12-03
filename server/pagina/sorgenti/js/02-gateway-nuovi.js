@@ -112,7 +112,7 @@ function costruisciNuovi() {
     "collega la radio e lo accende. Il Raspberry si presenta da solo a questa pagina, riceve certificato e canale, si installa e " +
     "compare tra i gateway: nessun terminale, nessun file da copiare."));
   // dalla 1.28.0: un gateway nuovo nasce con la conversione nel server
-  zona.append(el("p", "spiega", "Un gateway nuovo manda i pacchetti della radio a questo server, che li converte per il TAK Server. " +
+  zona.append(el("p", null, "Un gateway nuovo manda i pacchetti della radio a questo server, che li converte per il TAK Server. " +
     "Sul server serve, una volta sola, il certificato per la conversione: se manca, l'approvazione si ferma e lo dice. " +
     "Dopo l'installazione si può cambiare dalla scheda del gateway, «Gestisci il Raspberry»."));
   zonaStatoNuovi = el("p", "spiega");

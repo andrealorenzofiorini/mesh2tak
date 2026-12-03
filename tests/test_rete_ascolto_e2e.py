@@ -153,4 +153,5 @@ def test_3_tolto_dalla_pagina_si_ferma_tutto(rete):
     assert aspetta(lambda: "systemctl disable --now mesh2tak-rete-converte@altro.service" in rete.log.read_text(), 60)
     assert aspetta(lambda: not rete.a.stato()["collegato"], 60)
     assert not (rete.r / "etc/mesh2tak-rete/convertitore/altro.conf").exists()
-    assert json.load(open(rete.r / "etc/mesh2tak-rete/registro.json"))["ponti"] == {}
+    # (il registro si salva per ultimo, un attimo dopo aver chiuso il tunnel)
+    assert aspetta(lambda: json.load(open(rete.r / "etc/mesh2tak-rete/registro.json"))["ponti"] == {}, 30)
