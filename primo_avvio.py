@@ -333,7 +333,10 @@ def scarica_configurazione(reg: dict) -> dict:
                 "pacchetto": tak["pacchetto"], "nome_pacchetto": nome_pacchetto, "password": str(tak["password"]),
                 "host": str(tak.get("host") or ""), "canale": str(canale["nome"]), "chiave": str(canale["chiave"]),
                 "secondario": str(canale.get("secondario") or ""),
-                "preset": str(c.get("preset") or "")}          # dalla 1.20.0: la velocita' della rete
+                "preset": str(c.get("preset") or ""),          # dalla 1.20.0: la velocita' della rete
+                # dalla 1.28.0: chi converte per il TAK Server lo dice il server, che l'ha gia' preparato. Un server
+                # di prima non lo dice: converte il Raspberry, come ha sempre fatto con quei server.
+                "conversione": str(c.get("conversione") or "gateway")}
     except (ValueError, KeyError, TypeError, UnicodeDecodeError, binascii.Error):
         raise Errore("configurazione ricevuta dal server non valida")
     if (not RE_NOME.match(conf["nome"]) or conf["scheda"] not in SCHEDE or not RE_RETE.match(conf["rete"])
@@ -342,7 +345,7 @@ def scarica_configurazione(reg: dict) -> dict:
             or not re.match(r"^[-0-9.,]*$", conf["posizione"]) or (conf["host"] and not RE_HOST.match(conf["host"]))
             or not re.match(r"^[A-Za-z0-9_-]{1,11}$", conf["canale"]) or not re.match(r"^[A-Za-z0-9+/=]{20,60}$", conf["chiave"])
             or not re.match(r"^[A-Za-z0-9_-]{0,11}$", conf["secondario"]) or "\n" in conf["password"]
-            or not re.match(r"^[A-Z_]{0,16}$", conf["preset"])):
+            or not re.match(r"^[A-Z_]{0,16}$", conf["preset"]) or conf["conversione"] not in ("gateway", "server")):
         raise Errore("configurazione ricevuta dal server non valida")
     return conf
 
@@ -400,6 +403,7 @@ def lancia_installatore(st: dict, reg: dict, conf: dict) -> str:
         ambiente["MESH2TAK_PRESET"] = conf["preset"]
     if conf["host"]:
         ambiente["MESH2TAK_HOST"] = conf["host"]
+    ambiente["MESH2TAK_CONVERSIONE"] = conf.get("conversione") or "gateway"
     for nome, valore in os.environ.items():
         if nome.startswith("MESH2TAK_PROVA_") or nome in ("MESH2TAK_COLLEGAMENTO", "MESH2TAK_APT_CONF_DIR"):
             ambiente[nome] = valore                       # solo per le prove automatiche

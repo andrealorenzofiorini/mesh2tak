@@ -282,6 +282,13 @@ def test_configurazione_del_ponte_nuovo_e_registrazione(radice, pki):
         "velate", "waveshare", "45.8,8.8", "https://meshtastic.prova.lan", "1.10.0", 1)
     assert c["canale"] == {"nome": "CNSAS-VA", "chiave": PSK, "secondario": ""}
     assert c["preset"] == "MEDIUM_FAST" and json.load(open(rete.P(rete.RIASSUNTO_NUOVI)))["preset"] == "MEDIUM_FAST"
+    # dalla 1.28.0 la configurazione dice chi converte, com'e' nel registro: qui un gateway registrato prima,
+    # che converte da solo; uno preparato per la conversione nel server riceve "server"
+    assert c["conversione"] == "gateway"
+    reg2 = {"formato": 1, "ponti": {"campo": {"porta": 19410, "chiave": chiave(2), "impronta": impronta(2),
+                                              "conversione": True, "porta_pacchetti": 19411}}}
+    rete.prepara_configurazione(IMP, reg2, "campo", {"scheda": "usb", "posizione": ""}, "andrea")
+    assert json.load(open(rete.file_configurazione("campo")))["conversione"] == "server"
     assert c["tak"]["password"] == "atakatak" and c["tak"]["nome_pacchetto"] == "meshtastic-cnsas-integration.zip"
     assert base64.b64decode(c["tak"]["pacchetto"]) == (pki / "meshtastic-cnsas-integration.zip").read_bytes()
     assert reg["ponti"]["velate"]["installa"]["tentativo"] == 1

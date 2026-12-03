@@ -217,6 +217,24 @@ def test_velocita_della_rete_passata_all_installatore(rasp):
     assert "MESH2TAK_PRESET=MEDIUM_FAST" in rasp.lanci()[0].splitlines()
 
 
+def test_chi_converte_lo_dice_il_server(rasp):
+    """1.28.0: un gateway nuovo nasce con la conversione nel server, ma lo decide il server (che l'ha preparata) e
+    il Raspberry lo passa all'installatore. Un server di prima non lo dice: converte il Raspberry, come sempre."""
+    rasp.giro()
+    rasp.registra()
+    rasp.configura(conversione="server")
+    assert rasp.giro() is None
+    assert "MESH2TAK_CONVERSIONE=server" in rasp.lanci()[0].splitlines()
+
+
+def test_un_server_di_prima_non_dice_chi_converte(rasp):
+    rasp.giro()
+    rasp.registra()
+    rasp.configura()
+    assert rasp.giro() is None
+    assert "MESH2TAK_CONVERSIONE=gateway" in rasp.lanci()[0].splitlines()
+
+
 def test_riavvio_a_meta_poi_riprende_e_riferisce(rasp):
     rasp.giro()
     rasp.registra()
@@ -314,7 +332,7 @@ def test_installatore_diverso_da_quello_pubblicato_non_parte(rasp):
 
 @pytest.mark.parametrize("cambi", [{"nome": "Velate!"}, {"scheda": "inventata"}, {"versione": "1.10.0; rm -rf /"},
                                    {"rete": "http://rete.example"}, {"posizione": "45.8,8.8 $(id)"},
-                                   {"canale": {"nome": "CNSAS-VA", "chiave": "corta"}}, {"preset": "medium fast; id"},
+                                   {"canale": {"nome": "CNSAS-VA", "chiave": "corta"}}, {"preset": "medium fast; id"}, {"conversione": "altrove"},
                                    {"tak": {"pacchetto": "non-base64!", "nome_pacchetto": "a.zip", "password": "x"}},
                                    {"tak": {"pacchetto": PACCHETTO, "nome_pacchetto": "../../etc/cron.d/x.zip",
                                             "password": "x"}}])

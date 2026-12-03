@@ -201,7 +201,7 @@ cp "$FINTO/config.txt" "$FINTO/config0.txt"
 (cd /tmp && PATH="$STUB0:/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin" MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=b0 \
   MESH2TAK_OS_RELEASE="$FINTO/os-release" MESH2TAK_CONFIG_TXT="$FINTO/config0.txt" \
   MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd" MESH2TAK_POSIZIONE="45.8,8.8" \
-  bash "$INST" --scheda waveshare "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run0.log 2>&1); U0=$?
+  bash "$INST" --scheda waveshare --conversione=gateway "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run0.log 2>&1); U0=$?
 controlla "uscita 0" '[ $U0 = 0 ]'
 controlla "aggiornamento completo con le opzioni giuste" 'grep -q "apt-get -o DPkg::Lock::Timeout=600 -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade" "$STUB0/apt.log"'
 controlla "programmi di base" 'grep -q "install -y -q curl gnupg python3-venv openssl qrencode ca-certificates" "$STUB0/apt.log"'
@@ -215,7 +215,7 @@ rm -rf /etc/mesh2tak /root/canale-meshtastic.txt "$FINTO/meshtasticd/config.d"/*
 echo "== 1a esecuzione (Raspberry appena scritto, certificato copiato sulla microSD dal Mac)"
 cp "$PKI/meshtastic-cnsas-integration.zip" "$FINTO/"
 printf 'AppleDouble del Mac' > "$FINTO/._meshtastic-cnsas-integration.zip"
-(export SUDO_USER=nobody; esegui boot1 /tmp/pi-run1.log --scheda waveshare); U1=$?
+(export SUDO_USER=nobody; esegui boot1 /tmp/pi-run1.log --scheda waveshare --conversione=gateway); U1=$?
 controlla "uscita 0" '[ $U1 = 0 ]'
 controlla "certificato trovato sulla microSD (disco bootfs), non nel file ._ del Mac" 'grep -q "uso: $FINTO/meshtastic-cnsas-integration.zip" /tmp/pi-run1.log'
 controlla "poi tolto dalla microSD, con il file ._" '[ ! -e "$FINTO/meshtastic-cnsas-integration.zip" ] && [ ! -e "$FINTO/._meshtastic-cnsas-integration.zip" ] && grep -q "pacchetto del certificato tolto dalla microSD" /tmp/pi-run1.log'
@@ -640,7 +640,7 @@ for _ in $(seq 1 50); do [ -e "$RADIO" ] && break; sleep 0.1; done
 (cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb1 \
   MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
   MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
-  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run-usb.log 2>&1); UU=$?
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --conversione=gateway "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run-usb.log 2>&1); UU=$?
 sleep 8
 radio() { python3 -c "import json,sys; d=json.load(open('$FINTO/radio.json')); print(eval(sys.argv[1]))" "$1"; }
 controlla "uscita 0" '[ $UU = 0 ]'
@@ -674,7 +674,7 @@ controlla "gateway nuovo della 1.9.0-1.11.0: all'aggiornamento diventa Gateway C
 (cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-usb.log 2>&1)
 controlla "rimozione: ricorda di togliere il gateway dalla pagina della rete" 'grep -q "su https://meshtastic.prova.lan, .Togli dalla rete. sotto deposito" /tmp/pi-rim-usb.log && [ ! -e /usr/local/bin/mesh2tak-accesso ]'
 
-echo "== conversione nel server (1.27.0): gateway nuovo, senza il certificato del TAK Server"
+echo "== gateway nuovo (1.28.0): di serie converte il server, senza il certificato del TAK Server e senza opzioni"
 rm -f "$STUB/servizio.log" "$STUB/mesh2tak.pid" /root/canale-meshtastic.txt; : > "$STUB/chiamate.log"
 python3 -m venv --system-site-packages /opt/mesh2tak/venv   # la rimozione ha tolto anche il venv di prova
 cp -r "$MT/meshtastic" "$SRC/pypubsub/src/pubsub" "$SRC/pyserial/serial" "$SRC/takpacket-sdk/python/src/meshtastic_tak" \
@@ -682,9 +682,10 @@ cp -r "$MT/meshtastic" "$SRC/pypubsub/src/pubsub" "$SRC/pyserial/serial" "$SRC/t
 (cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb2 \
   MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
   MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
-  MESH2TAK_COLLEGAMENTO="serial:$RADIO" MESH2TAK_ACCESSO_RETE=https://meshtastic.prova.lan \
-  bash "$INST" --conversione=server --accesso-esterno=campo </dev/null > /tmp/pi-run-conv.log 2>&1); UC=$?
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" MESH2TAK_ACCESSO_RETE=https://meshtastic.prova.lan MESH2TAK_ACCESSO_NOME=campo \
+  bash "$INST" </dev/null > /tmp/pi-run-conv.log 2>&1); UC=$?
 sleep 8
+controlla "senza opzioni: entra nella rete da solo e spiega perche'" 'grep -q "Un gateway nuovo manda i pacchetti della radio al server della rete" /tmp/pi-run-conv.log && grep -q "gateway .campo. nella rete https://meshtastic.prova.lan" /tmp/pi-run-conv.log && grep -qx "CONVERSIONE=server" /etc/mesh2tak/installazione.conf'
 controlla "si installa senza pacchetto del TAK Server" '[ $UC = 0 ] && grep -q "qui il certificato del TAK Server non serve" /tmp/pi-run-conv.log && [ ! -e /etc/mesh2tak/client.pem ] && [ ! -e /etc/mesh2tak/client.key ]'
 controlla "nella configurazione: converte il server, nessun TAK Server" 'grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf && grep -q "^host = *$" /etc/mesh2tak/mesh2tak.conf && grep -qx "nome = campo" /etc/mesh2tak/mesh2tak.conf'
 controlla "il gateway parte, si collega alla radio e cerca solo il server della rete" 'grep -q "i pacchetti li converte il server della rete https://meshtastic.prova.lan" "$STUB/servizio.log" && grep -q "Collegato al nodo Meshtastic" "$STUB/servizio.log" && grep -q "Accesso da internet: gateway .campo." "$STUB/servizio.log" && ! grep -q "TAK Server 127" "$STUB/servizio.log"'
@@ -700,6 +701,39 @@ controlla "un aggiornamento non chiede il certificato e lascia la scelta" '[ $UC
   MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --conversione=gateway </dev/null > /tmp/pi-run-conv3.log 2>&1); UC3=$?
 controlla "tornare al gateway senza certificato: si ferma e dice che cosa serve" '[ $UC3 != 0 ] && grep -q "Per --conversione=gateway serve il certificato del TAK Server" /tmp/pi-run-conv3.log && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf'
 (cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-conv.log 2>&1)
+
+echo "== gateway nuovo (1.28.0): fuori dalla rete non c'e' un server che converte"
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb3 \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --conversione=server --accesso-esterno=no </dev/null > /tmp/pi-run-conv4.log 2>&1); UC4=$?
+controlla "--conversione=server con --accesso-esterno=no: si ferma e lo dice" '[ $UC4 != 0 ] && grep -q "non c.e. un server che converte" /tmp/pi-run-conv4.log && [ ! -e /etc/mesh2tak/mesh2tak.conf ]'
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb3 \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --accesso-esterno=no </dev/null > /tmp/pi-run-conv5.log 2>&1); UC5=$?
+controlla "solo --accesso-esterno=no: converte il Raspberry, e senza pacchetto chiede il certificato" '[ $UC5 != 0 ] && grep -q "Non trovo il certificato" /tmp/pi-run-conv5.log && [ ! -e /etc/mesh2tak/mesh2tak.conf ]'
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb3 \
+  MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" </dev/null > /tmp/pi-run-conv8.log 2>&1); UC8=$?
+controlla "senza sapere qual e' la rete: si ferma e dice come rilanciare" '[ $UC8 != 0 ] && grep -q "Non so qual e. la pagina della rete a cui mandare i pacchetti" /tmp/pi-run-conv8.log && grep -q -e "--conversione=gateway con il pacchetto" /tmp/pi-run-conv8.log && [ ! -e /etc/mesh2tak/mesh2tak.conf ]'
+(cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-conv3.log 2>&1)
+
+echo "== gateway nuovo (1.28.0): con il pacchetto del TAK Server converte comunque il server, il certificato resta di scorta"
+rm -f "$STUB/servizio.log" "$STUB/mesh2tak.pid" /root/canale-meshtastic.txt; : > "$STUB/chiamate.log"
+python3 -m venv --system-site-packages /opt/mesh2tak/venv
+cp -r "$MT/meshtastic" "$SRC/pypubsub/src/pubsub" "$SRC/pyserial/serial" "$SRC/takpacket-sdk/python/src/meshtastic_tak" \
+  "$SRC/zstd-target/zstandard" "$SP/"; metadati_tak; chmod -R a+rX /opt/mesh2tak
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb4 \
+  MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
+  MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" MESH2TAK_ACCESSO_RETE=https://meshtastic.prova.lan MESH2TAK_ACCESSO_NOME=rifugio \
+  bash "$INST" "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run-conv6.log 2>&1); UC6=$?
+sleep 8
+controlla "converte il server, e il certificato c'e' (per tornare a convertire da solo)" '[ $UC6 = 0 ] && grep -qx "conversione = server" /etc/mesh2tak/mesh2tak.conf && [ -f /etc/mesh2tak/client.pem ] && [ -f /etc/mesh2tak/client.key ] && grep -qx "nome = rifugio" /etc/mesh2tak/mesh2tak.conf'
+controlla "il gateway parte senza cercare il TAK Server" 'grep -q "i pacchetti li converte il server della rete https://meshtastic.prova.lan" "$STUB/servizio.log" && ! grep -q "Collegato al TAK Server" "$STUB/servizio.log" && ! grep -q -e "✘" -e Traceback /tmp/pi-run-conv6.log'
+(cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=usb4 \
+  MESH2TAK_CONFIG_TXT="$FINTO/config-usb.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-usb" \
+  MESH2TAK_COLLEGAMENTO="serial:$RADIO" bash "$INST" --conversione=gateway </dev/null > /tmp/pi-run-conv7.log 2>&1); UC7=$?
+sleep 8
+controlla "e con --conversione=gateway torna a convertire da solo" '[ $UC7 = 0 ] && grep -qx "conversione = gateway" /etc/mesh2tak/mesh2tak.conf && grep -q "avviato: TAK Server" "$STUB/servizio.log"'
+(cd /tmp && PATH="$STUB:$PATH" bash "$INST" --rimuovi </dev/null > /tmp/pi-rim-conv2.log 2>&1)
 pkill -f 'fake_node[.]py --porta 4403 --nuovo --primo-scenario 99 --stato'
 
 echo "== scheda RAK6421 sui pin (in config.txt e' rimasta una riga spi0-0cs di un'altra scheda)"
@@ -713,7 +747,7 @@ cp "$FW/bin/config.d/lora-waveshare-sxxx.yaml" "$FINTO/meshtasticd-rak/config.d/
 (cd /tmp && PATH="$STUB:$PATH" MESH2TAK_SALTA_SISTEMA=1 MESH2TAK_SALTA_PIP=1 MESH2TAK_BOOT_ID=rak1 \
   MESH2TAK_CONFIG_TXT="$FINTO/config-rak.txt" MESH2TAK_MESHTASTICD_DIR="$FINTO/meshtasticd-rak" \
   MESH2TAK_POSIZIONE="45.8205, 8.8257, 400" \
-  bash "$INST" --scheda rak "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run-rak.log 2>&1); UR=$?
+  bash "$INST" --scheda rak --conversione=gateway "$PKI/meshtastic-cnsas-integration.zip" </dev/null > /tmp/pi-run-rak.log 2>&1); UR=$?
 controlla "uscita 0" '[ $UR = 0 ]'
 controlla "configurazione RAK6421 + RAK13300 slot 1 in config.d" 'cmp -s "$FINTO/meshtasticd-rak/config.d/lora-RAK6421-13300-slot1.yaml" "$FW/bin/config.d/lora-RAK6421-13300-slot1.yaml"'
 controlla "nessuna tabella dell'amplificatore della RAK13302" '! grep -q TX_GAIN_LORA "$FINTO"/meshtasticd-rak/config.d/lora-*.yaml'

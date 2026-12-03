@@ -260,3 +260,30 @@ def test_la_pagina_sa_chi_converte(rete, tmp_path):
     assert ponti["c"]["conversione"] is True and ponti["c"]["conversione_via"] is True
     assert ponti["d"] == dict(ponti["d"], ascolto=True) and "conversione" not in ponti["d"]
     assert ponti["b"]["indirizzo"] == "https://meshtastic-b.prova.lan" and ponti["d"]["indirizzo"] == ""
+
+
+def test_un_raspberry_nuovo_dalla_pagina_nasce_nel_server(rete):
+    """Dalla 1.28.0 e' lo standard: un Raspberry che si installa dalla pagina (invito, Raspberry Pi Imager) manda i
+    pacchetti al server. Senza il certificato del convertitore l'aggiunta si ferma prima di toccare qualcosa."""
+    r = rete
+    for nome in ("controlla_dns", "configura_caddy", "configura_authentik"):
+        setattr(r, nome, lambda *a, **k: None)
+    r.leggi_impostazioni_nuovi = lambda: {"pronto": True}
+    r.prepara_configurazione = lambda imp, reg, nome, installa, da: r.chiamate.append(
+        ("configurazione", nome, r.nel_server(reg["ponti"][nome])))
+    reg = registro(r)
+    scelte = {"scheda": "usb", "posizione": ""}
+    with pytest.raises(r.Errore, match="manca il certificato"):
+        r.aggiungi_ponte(r.imp, reg, "velate", CHIAVE, "c" * 43, installa=scelte, da="admin")
+    assert reg["ponti"] == {} and r.chiamate == []
+    certificato(r)
+    r.aggiungi_ponte(r.imp, reg, "velate", CHIAVE, "c" * 43, installa=scelte, da="admin")
+    p = reg["ponti"]["velate"]
+    assert p["conversione"] is True and p["porta_pacchetti"] != p["porta"]
+    assert ("configurazione", "velate", True) in r.chiamate          # al Raspberry si dice di installarsi cosi'
+    assert "systemctl enable --now mesh2tak-rete-converte@velate.service" in r.chiamate
+    assert registrazione(r, p)["pacchetti"] == p["porta_pacchetti"]
+    # un gateway installato a mano che converte da solo (--conversione=gateway) e chiede di entrare: resta com'e'
+    altra = CHIAVE.replace("bbbb", "cccc", 1)
+    r.aggiungi_ponte(r.imp, reg, "sede", altra, "d" * 43)
+    assert "conversione" not in reg["ponti"]["sede"] and "pacchetti" not in registrazione(r, reg["ponti"]["sede"])

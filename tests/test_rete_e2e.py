@@ -1366,6 +1366,18 @@ def test_13_ponte_nuovo_dalla_pagina_all_installazione(rete, pki, tmp_path):
     assert psk not in json.dumps(st) and "atakatak" not in json.dumps(st)
     [inv] = [i for i in st["inviti"] if i["nome"] == "velate"]
     riga = inv["riga"]
+    # dalla 1.28.0 un gateway nuovo nasce con la conversione nel server: senza il certificato del convertitore
+    # l'aggiunta si fermerebbe (lo prova test_conversione_rete.py). Qui lo si carica, come si fa una volta sola.
+    import zipfile
+    z = tmp_path / "conversione-integration.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        for nome in ("meshtastic-cnsas.pem", "meshtastic-cnsas-plain.key", "ca-chain.pem"):
+            f.write(pki / nome, nome)
+        f.writestr("README.txt", "Server: 127.0.0.1\nPort: 8089\n")
+    di_prima = rete.ambiente
+    rete.ambiente = lambda: dict(di_prima(), RETE_PROVA_PYTHON=sys.executable)      # niente download delle librerie
+    esito, uscita = rete.esegui("certificato-convertitore", "--pacchetto", str(z))
+    assert esito == 0, uscita
     # il Raspberry: microSD scritta da Imager con la chiave d'invito tra le chiavi SSH
     versione = st["versione"]
     installatore = INSTALLATORE.replace(b"1.10.0", versione.encode())
@@ -1394,8 +1406,13 @@ def test_13_ponte_nuovo_dalla_pagina_all_installazione(rete, pki, tmp_path):
     lancio = (pi / "lanci").read_text(errors="replace")
     assert "ARGOMENTI --scheda usb --canale-squadra --accesso-esterno=velate " in lancio
     for atteso in (f"MESH2TAK_CHIAVE_CANALE={psk}", "MESH2TAK_PASSWORD=atakatak", "MESH2TAK_CANALE_SQUADRA=CNSAS-VA",
-                   "MESH2TAK_POSIZIONE=45.8205,8.8257", f"MESH2TAK_ACCESSO_RETE={RETE}"):
+                   "MESH2TAK_POSIZIONE=45.8205,8.8257", f"MESH2TAK_ACCESSO_RETE={RETE}",
+                   "MESH2TAK_CONVERSIONE=server"):
         assert atteso in lancio.splitlines(), atteso
+    # il server l'ha preparato per convertire lui: una porta in piu' nel tunnel e il convertitore acceso
+    velate = json.load(open(rete.r / "etc/mesh2tak-rete/registro.json"))["ponti"]["velate"]
+    assert velate["conversione"] is True and velate["porta_pacchetti"] != velate["porta"]
+    assert "systemctl enable --now mesh2tak-rete-converte@velate.service" in rete.log.read_text()
     assert f"PACCHETTO {pacchetto.read_bytes()[:2].decode()}" in lancio
     # la pagina ha seguito l'installazione; il server non ha piu' certificato e canale per questo ponte
     st = rete.stato_api()

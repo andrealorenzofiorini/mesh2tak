@@ -205,7 +205,9 @@ def prepara_configurazione(imp: Impostazioni, reg: dict, nome: str, installa: di
             "tak": {"pacchetto": s["pacchetto"], "nome_pacchetto": s["nome_pacchetto"], "password": s["password"],
                     "host": s.get("host") or ""},
             "canale": dict(s["canale"], secondario=""),       # dalla 1.12.0 nessun canale pubblico, anche se salvato prima
-            "preset": preset_salvato(s)}
+            "preset": preset_salvato(s),
+            # dalla 1.28.0: chi converte per il TAK Server, deciso qui (il Raspberry si installa di conseguenza)
+            "conversione": "server" if nel_server(p) else "gateway"}
     prepara_cartelle_ponti()
     f = file_configurazione(nome)
     togli(f)
@@ -250,7 +252,10 @@ def aggiungi_ponte(imp: Impostazioni, reg: dict, nome: str, chiave: str, impront
     """Registra (o aggiorna) un ponte: DNS, utente SSH, pagina, Caddy, Authentik, registrazione. Con installa
     (ponte nuovo dalla 1.10.0) prepara anche la configurazione che il Raspberry scarica per installarsi. Con ascolto
     (dalla 1.23.0) il gateway lavora per un altro server e qui manda solo i pacchetti, che converte questo server.
-    Con conversione (dalla 1.27.0) e' un gateway di questa rete che affida la conversione a questo server."""
+    Con conversione (dalla 1.27.0) e' un gateway di questa rete che affida la conversione a questo server.
+    Dalla 1.28.0 un Raspberry nuovo che si installa dalla pagina (installa) nasce cosi': e' lo standard."""
+    if installa is not None and not ascolto:
+        conversione = True
     if conversione and not ascolto and not leggi_tak_convertitore():
         raise Errore("questo gateway affida la conversione al server, ma " + manca_il_certificato(imp))
     if ascolto:

@@ -33,12 +33,15 @@
 #           lavora come sempre e in piu' manda una copia dei pacchetti ricevuti dalla radio a un altro server,
 #           che li converte per il suo TAK Server e ascolta soltanto; piu' server separati da virgole (al
 #           massimo 4); --inoltro=no lo spegne. La scelta resta agli aggiornamenti
-#  Opzione: --conversione=server  (dalla 1.27.0, con --accesso-esterno) il gateway non parla con il TAK Server:
-#           manda i pacchetti della radio al server della rete, che li converte e parla lui con il TAK Server, e
-#           trasmette alle radio quello che il server gli passa. Il certificato del TAK Server qui non serve (un
-#           gateway nuovo si installa senza pacchetto). Sul server va preparato il certificato per la conversione.
-#           --conversione=gateway torna a convertire sul Raspberry (serve il suo certificato). La scelta resta agli
-#           aggiornamenti, e si cambia anche dalla pagina della rete ("Gestisci il Raspberry")
+#  Chi converte per il TAK Server. Dalla 1.28.0 un gateway NUOVO manda i pacchetti della radio al server della
+#           rete, che li converte e parla lui con il TAK Server, e trasmette alle radio quello che il server gli
+#           passa (--conversione=server, dalla 1.27.0). Il certificato del TAK Server qui non serve: un gateway nuovo
+#           si installa senza pacchetto, ed entra nella rete come con --accesso-esterno (chiede nome e indirizzo
+#           della pagina della rete). Sul server servono mesh2tak 1.27.0 o successiva e il certificato per la
+#           conversione. Un gateway gia' installato resta com'e'.
+#  Opzione: --conversione=gateway  converte il Raspberry, come fino alla 1.27.0 (serve il pacchetto con il suo
+#           certificato). La scelta resta agli aggiornamenti, e si cambia anche dalla pagina della rete
+#           ("Gestisci il Raspberry")
 #  Opzione: --wifi-gateway=no  (dalla 1.24.0) spegne il Wi-Fi del gateway: di serie, se il Raspberry resta senza
 #           rete per qualche minuto, apre un suo Wi-Fi con una pagina da cui scegliere a quale Wi-Fi collegarlo
 #           (nome e password: sudo mesh2tak-wifi); --wifi-gateway=si lo riaccende. La scelta resta agli aggiornamenti
@@ -349,6 +352,10 @@ RADIO_PREPARATA=""; RADIO_DA_FARE=""
 PRESET_RETE=""
 [ -f "$STATO" ] || PRESET_RETE="$PRESET_FABBRICA"
 [ -f "$STATO" ] || NOME_NODO_AUTOMATICO=1           # Raspberry nuovo: il nodo prendera' il nome del gateway
+# Dalla 1.28.0 un gateway nuovo (mai installato qui) nasce con la conversione nel server: i pacchetti della radio li
+# converte il server della rete. Chi c'e' gia' resta com'e' (anche chi arriva da prima della 1.27.0, senza la scelta).
+NUOVO_GATEWAY=0
+if [ ! -f "$STATO" ] && [ ! -f "$CONF" ]; then NUOVO_GATEWAY=1; CONVERSIONE="server"; fi
 # shellcheck disable=SC1090
 [ -f "$STATO" ] && . "$STATO"
 SCHEDA="${SCHEDA:-${SCHEDA_SALVATA:-}}"
@@ -462,14 +469,25 @@ if [ -z "$CONVERSIONE_DATO" ] && [ -f "$CONF" ]; then
   esac
 fi
 if [ -n "$CONVERSIONE_DATO" ] && [ "$CONVERSIONE_DATO" != "$CONVERSIONE" ]; then
-  if [ "$CONVERSIONE_DATO" = server ]; then
-    [ -n "$ACCESSO_NOME" ] || [ "${CHIEDI_ACCESSO:-0}" = 1 ] \
-      || fallisci "Per --conversione=server il gateway deve essere nella rete: aggiungi --accesso-esterno."
-  elif [ -f "$STATO" ] && { [ ! -f "$CONF_DIR/client.pem" ] || [ ! -f "$CONF_DIR/client.key" ]; } && [ -z "$PACCHETTO" ]; then
+  if [ "$CONVERSIONE_DATO" = gateway ] && [ -f "$STATO" ] \
+     && { [ ! -f "$CONF_DIR/client.pem" ] || [ ! -f "$CONF_DIR/client.key" ]; } && [ -z "$PACCHETTO" ]; then
     fallisci "Per --conversione=gateway serve il certificato del TAK Server: rilancia indicando il pacchetto, es.
    sudo bash $(basename "$0") --conversione=gateway meshtastic-cnsas-integration.zip"
   fi
   CONVERSIONE="$CONVERSIONE_DATO"; CAMBIO_STATO=1
+fi
+# Con la conversione nel server il gateway deve essere nella rete: senza, nessuno convertirebbe.
+ACCESSO_PER_CONVERSIONE=0
+if [ "$CONVERSIONE" = server ] && [ "$NOME_ACCESSO_DATO" = no ]; then
+  if [ "$NUOVO_GATEWAY" = 1 ] && [ -z "$CONVERSIONE_DATO" ]; then
+    CONVERSIONE="gateway"          # scelto di restare fuori dalla rete: converte il Raspberry, con il suo certificato
+  else
+    fallisci "Senza la rete (--accesso-esterno=no) non c'e' un server che converte: aggiungi --conversione=gateway
+   (serve il certificato del TAK Server)."
+  fi
+fi
+if [ "$CONVERSIONE" = server ] && [ -z "$ACCESSO_NOME" ] && [ "${CHIEDI_ACCESSO:-0}" != 1 ]; then
+  CHIEDI_ACCESSO=1; ACCESSO_PER_CONVERSIONE=1     # entra nella rete come con --accesso-esterno
 fi
 [ "$CAMBIO_STATO" = 1 ] && [ -f "$STATO" ] && salva_stato
 
@@ -704,6 +722,11 @@ if [ -n "$CANALE_PUBBLICO_DATO" ]; then
 fi
 if [ "$CHIEDI_ACCESSO" = 1 ]; then
   passo "   Accesso da internet (pagina della rete Meshtastic)"
+  if [ "$ACCESSO_PER_CONVERSIONE" = 1 ]; then
+    info "Un gateway nuovo manda i pacchetti della radio al server della rete, che li converte per il TAK Server:"
+    info "serve sapere qual e' la rete. (Per farlo convertire da solo, come fino alla 1.27.0: --conversione=gateway"
+    info "con il pacchetto del TAK Server.)"
+  fi
   if [ "$NOME_ACCESSO_DATO" = no ]; then
     [ -n "$ACCESSO_NOME" ] && info "togli anche il gateway dalla rete: su ${ACCESSO_RETE:-la pagina della rete}, 'Togli dalla rete' sotto $ACCESSO_NOME"
     ACCESSO_NOME=""; ACCESSO_RETE=""
@@ -735,8 +758,12 @@ if [ "$CHIEDI_ACCESSO" = 1 ]; then
     if [ -z "$RETE_DEF" ] && [ "$INTERATTIVO" = 1 ]; then
       read -r -p "    Indirizzo della pagina della rete (es. https://meshtastic.tuodominio.it): " RETE_DEF || true
     fi
-    printf '%s' "$RETE_DEF" | grep -qE '^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$' \
-      || fallisci "Indirizzo della pagina della rete non valido: rilancia con MESH2TAK_ACCESSO_RETE=https://meshtastic.tuodominio.it"
+    if ! printf '%s' "$RETE_DEF" | grep -qE '^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$'; then
+      [ "$ACCESSO_PER_CONVERSIONE" = 1 ] && fallisci "Non so qual e' la pagina della rete a cui mandare i pacchetti: rilancia con
+   sudo MESH2TAK_ACCESSO_RETE=https://meshtastic.tuodominio.it bash $(basename "$0")
+   (oppure, per far convertire il Raspberry da solo: --conversione=gateway con il pacchetto del TAK Server)"
+      fallisci "Indirizzo della pagina della rete non valido: rilancia con MESH2TAK_ACCESSO_RETE=https://meshtastic.tuodominio.it"
+    fi
     ACCESSO_NOME="$NOME_A"; ACCESSO_RETE="${RETE_DEF%/}"
     if [ "$NOME_NODO_AUTOMATICO" = 1 ]; then
       nomi_del_nodo "$ACCESSO_NOME"
@@ -1542,6 +1569,7 @@ echo
 if [ "$CONVERSIONE" = server ]; then
   info "I pacchetti di questo gateway li converte il server della rete ${ACCESSO_RETE:-}: sulla sua pagina,"
   info "approvata la richiesta, la scheda del gateway dice se il convertitore arriva al TAK Server."
+  info "(Sul server servono mesh2tak 1.27.0 o successiva e il certificato per la conversione.)"
 else
   info "Dalla sala operativa alle radio (chat, aree, segnaposti): il certificato del gateway deve avere"
   info "lettura e scrittura (BOTH) sul canale della squadra. Con la sola scrittura passa tutto dalla radio"

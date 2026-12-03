@@ -3,6 +3,16 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.28.0
+
+- **Un gateway nuovo nasce con la conversione nel server.** Da questa versione è lo standard per ogni installazione nuova: il Raspberry manda al server della rete i pacchetti della radio, il server li converte e parla con il TAK Server, e il Raspberry trasmette alle radio quello che il server gli passa (la funzione è quella della 1.27.0).
+- **I gateway già installati non cambiano**: restano come sono, anche dopo l'aggiornamento. Per passarli al server si usa, come prima, la scheda del gateway, «Gestisci il Raspberry», «Chi converte per il TAK Server i dati delle radio».
+- Installazione a mano: `sudo bash installa-ponte-meshtastic.sh` non chiede più il pacchetto del TAK Server; chiede il nome del gateway e l'indirizzo della pagina della rete, come con `--accesso-esterno`. Se il pacchetto c'è lo installa lo stesso, di scorta: serve per tornare a convertire sul Raspberry.
+- Installazione dalla pagina (invito, Raspberry Pi Imager): approvato il Raspberry, il server si prepara a convertire e gli dice di installarsi così.
+- **Sul server serve, una volta sola, il certificato per la conversione** (`sudo bash rete-meshtastic.sh certificato-convertitore --pacchetto FILE.zip`; nello stack il bottone del certificato della rete radio), con lettura e scrittura sul canale della squadra. Se manca, l'approvazione di un gateway nuovo si ferma e dice che cosa fare: niente resta a metà.
+- Per un gateway nuovo che converte da solo, come fino alla 1.27.0: `--conversione=gateway` con il pacchetto del TAK Server. Dopo l'installazione si cambia anche dalla pagina.
+- Servono la 1.28.0 (o almeno la 1.27.0) sul server della rete: **prima il server, poi i gateway nuovi**.
+
 ## 1.27.0
 
 - **Chi converte per il TAK Server ora si può scegliere: il Raspberry, come sempre, oppure il server.** Con «il server» il gateway non parla più con il TAK Server: manda al server della rete i pacchetti che riceve dalla radio, e lì lo stesso programma li converte e li passa al TAK Server. La funzione nasce spenta: finché non la scegli, un gateway lavora esattamente come prima.
