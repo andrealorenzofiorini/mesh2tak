@@ -555,3 +555,68 @@ def test_ripetitore_sentito_da_un_altro_gateway(tmp_path):
                                          "sede": {"ora": 100.0, "radio_rete": [{"id": "!3333cccc", "fisso": True,
                                                                                 "ruolo": "ROUTER", "ultimo": 50.0}]}})
     assert d == {}
+
+
+def nel_server(ora, scade=None, **k):
+    """Lo stato di un gateway che fa convertire il server (dalla 1.27.0): il suo certificato e' di scorta."""
+    return dict(stato(ora, scade=scade, **k), conversione={"dove": "server"})
+
+
+def in_ascolto(ora, scade=None, **k):
+    """Lo stato letto dalla pagina del convertitore di un gateway in ascolto: il certificato e' dei convertitori."""
+    return dict(stato(ora, scade=scade, **k), ascolto=True)
+
+
+def test_certificato_dei_convertitori_un_avviso_per_tutto_il_server(tmp_path):
+    """1.29.0: il certificato dei convertitori e' uno per tutti i gateway convertiti: un avviso solo, alle soglie di
+    sempre. E per quei gateway niente avviso del loro certificato (di scorta, o lo stesso dei convertitori)."""
+    scade = T0 + 40 * GIORNO
+    r = Rete(tmp_path, casa=nel_server(T0, scade=T0 + 5 * GIORNO), altro=in_ascolto(T0, scade=scade))
+    r.cfg["convertitore"] = {"nome": "convertitori-prova", "scade": scade}
+    r.minuti(2)
+    assert r.posta.mandate == []
+    r.orologio.t = scade - 29 * GIORNO
+    r.minuti(2)
+    assert r.oggetti() == ["[Rete Meshtastic] Certificato dei convertitori: scade il 16/12/2026"]
+    testo = r.posta.mandate[0][1]
+    assert "tra 29 giorni" in testo and "convertitori-prova" in testo
+    assert "certificato-convertitore --pacchetto NOMEFILE.zip" in testo and "non arrivano piu' al TAK Server" in testo
+    r.orologio.t = scade - 20 * GIORNO
+    r.minuti(2)
+    assert len(r.posta.mandate) == 1
+    r.orologio.t = scade - 6 * GIORNO
+    r.minuti(1)
+    r.orologio.t = scade + 3600
+    r.minuti(1)
+    assert len(r.posta.mandate) == 3 and r.oggetti()[2] == "[Rete Meshtastic] Certificato dei convertitori scaduto"
+    r.cfg["convertitore"] = {"nome": "convertitori-prova", "scade": scade + 700 * GIORNO}     # rifatto
+    r.minuti(3)
+    assert len(r.posta.mandate) == 3
+
+
+def test_certificato_dei_convertitori_nello_stack_e_quando_non_serve_piu(tmp_path):
+    r = Rete(tmp_path, casa=nel_server(T0))
+    r.cfg["piattaforma"] = rete.TAKIT_STACK
+    r.cfg["convertitore"] = {"nome": "convertitori-prova", "scade": T0 + 3 * GIORNO}
+    r.minuti(2)
+    assert r.oggetti() == ["[Rete Meshtastic] Certificato dei convertitori: scade il 9/11/2026"]
+    testo = r.posta.mandate[0][1]
+    assert "tra 3 giorni" in testo and "TAK Server dello stack" in testo and "rete-meshtastic.sh" not in testo
+    # un avviso rimasto in coda (email non partita) non parte piu' se il server non converte piu' niente
+    (tmp_path / "secondo").mkdir()
+    r2 = Rete(tmp_path / "secondo", casa=nel_server(T0))
+    r2.posta.esito = ("errore", "posta spenta")
+    r2.cfg["convertitore"] = {"nome": "x", "scade": T0 + 3 * GIORNO}
+    r2.minuti(1)
+    assert r2.posta.tentativi == 1 and r2.s.s["coda"]
+    r2.cfg["convertitore"] = None
+    r2.posta.esito = ("mandato", "")
+    r2.minuti(10)
+    assert r2.posta.mandate == [] and r2.s.s["coda"] == []
+
+
+def test_il_certificato_di_un_gateway_normale_si_avvisa_ancora(tmp_path):
+    r = Rete(tmp_path, casa=stato(T0, scade=T0 + 3 * GIORNO))
+    r.cfg["convertitore"] = None
+    r.minuti(2)
+    assert r.oggetti() == ["[Rete Meshtastic] Gateway casa: il certificato TAK scade il 9/11/2026"]

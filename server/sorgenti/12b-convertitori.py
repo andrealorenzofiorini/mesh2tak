@@ -117,6 +117,41 @@ def leggi_tak_convertitore() -> Optional[dict]:
     return None
 
 
+def certificato_del_convertitore() -> Optional[dict]:
+    """Nome e scadenza del certificato con cui i convertitori parlano con il TAK Server (dalla 1.29.0, per gli
+    avvisi): uno solo per tutti i gateway, quindi quando scade si fermano tutti insieme. None: non c'e'."""
+    percorso = P(CONV_CONF_DIR + "/client.pem")
+    if not leggi_tak_convertitore():
+        return None
+    try:
+        d = ssl._ssl._test_decode_cert(percorso)  # noqa: SLF001  (legge il primo certificato del file)
+        nome = next((v for rdn in d.get("subject", ()) for k, v in rdn if k == "commonName"), "")
+        return {"nome": re.sub(r"[^\w.@ -]", "", str(nome))[:64],
+                "scade": int(ssl.cert_time_to_seconds(d["notAfter"]))}
+    except Exception:  # noqa  (Python senza il lettore interno, o file rovinato: lo chiede a openssl)
+        pass
+    try:     # mai un errore da qui: lo chiede chi scrive la pagina della rete
+        r = esegui(["openssl", "x509", "-noout", "-enddate", "-in", percorso], controlla=False, attesa=10)
+        fine = r.stdout.strip().split("=", 1)[1] if r.returncode == 0 and "=" in (r.stdout or "") else ""
+        return {"nome": "", "scade": int(ssl.cert_time_to_seconds(fine))} if fine else None
+    except Exception:  # noqa
+        return None
+
+
+def rimetti_i_proprietari(gruppo: int) -> None:
+    """I file del certificato e delle configurazioni dei convertitori sono di root e del gruppo del convertitore
+    (dalla 1.29.0 lo si rimette a ogni preparazione). Dopo un ripristino del backup su un server nuovo tornano con i
+    numeri del server di prima, e l'utente del convertitore qui puo' avere un altro numero: senza questo il
+    convertitore non legge la sua chiave e non arriva al TAK Server."""
+    cartella, root = P(CONV_CONF_DIR), 0 if not RADICE else os.geteuid()
+    for f in sorted(os.listdir(cartella)):
+        x = os.path.join(cartella, f)
+        if os.path.isfile(x) and not os.path.islink(x):
+            st = os.stat(x)
+            if (st.st_uid, st.st_gid) != (root, gruppo):
+                os.chown(x, root, gruppo)
+
+
 def _gruppo_convertitore() -> int:
     try:
         return pwd.getpwnam(UTENTE_CONV).pw_gid
@@ -146,6 +181,7 @@ def prepara_convertitore() -> None:
         os.makedirs(P(d), exist_ok=True)
         os.chmod(P(d), modo)
     os.chown(P(CONV_CONF_DIR), 0 if not RADICE else os.geteuid(), gruppo)
+    rimetti_i_proprietari(gruppo)
     if not RADICE:
         os.chown(P(CONV_STATO_DIR), pwd.getpwnam(UTENTE_CONV).pw_uid, gruppo)
     if PONTE_GZ_B64.startswith("@" "@"):
@@ -471,4 +507,8 @@ def cmd_certificato_convertitore(a) -> int:
         for n in convertiti(reg):
             avvia_convertitore(n, reg["ponti"][n])
             esegui(["systemctl", "restart", unita_convertitore(n)], controlla=False, attesa=60)
+        try:
+            scrivi_sito(trova_impostazioni(), reg)     # dalla 1.29.0: la scadenza nuova agli avvisi
+        except (Errore, OSError) as e:
+            avviso(f"gli avvisi vedranno il certificato nuovo al prossimo aggiornamento della rete ({e})")
     return 0

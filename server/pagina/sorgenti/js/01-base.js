@@ -312,7 +312,12 @@ function fattiRaspberry(dl, d, p) {
     fatto(dl, "MicroSD di scorta", "nessuna: sul Raspberry `sudo mesh2tak-scorta`", "attenzione");
   }
   const c = d.certificato;
-  if (c && c.scade) {
+  if (c && c.scade && d.conversione && d.conversione.dove === "server") {
+    // dalla 1.29.0: con la conversione nel server al TAK Server parla il certificato dei convertitori (avvisato a
+    // parte); questo resta sul Raspberry e serve solo per tornare a convertire qui
+    fatto(dl, "Certificato TAK di scorta", (c.scade <= d.ora ? "scaduto il " : "valido fino al ") + giorno(c.scade) +
+          ": adesso converte il server, serve solo per tornare a convertire sul Raspberry");
+  } else if (c && c.scade) {
     const giorni = Math.floor((c.scade - d.ora) / 86400);
     if (c.scade <= d.ora) fatto(dl, "Certificato TAK", "scaduto il " + giorno(c.scade) + ": il TAK Server non lo accetta", "guasto");
     else if (giorni < 30) fatto(dl, "Certificato TAK", "scade il " + giorno(c.scade) + ", tra " + Math.max(1, giorni) +

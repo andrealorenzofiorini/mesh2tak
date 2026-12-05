@@ -287,3 +287,68 @@ def test_un_raspberry_nuovo_dalla_pagina_nasce_nel_server(rete):
     altra = CHIAVE.replace("bbbb", "cccc", 1)
     r.aggiungi_ponte(r.imp, reg, "sede", altra, "d" * 43)
     assert "conversione" not in reg["ponti"]["sede"] and "pacchetti" not in registrazione(r, reg["ponti"]["sede"])
+
+
+def certificato_vero(r, giorni, nome="convertitori-prova"):
+    """Un certificato vero (scade tra 'giorni') al posto di quello dei convertitori."""
+    certificato(r)
+    d = r.P(r.CONV_CONF_DIR)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-days", str(giorni), "-subj", f"/CN={nome}", "-keyout", os.path.join(d, "client.key"),
+                    "-out", os.path.join(d, "client.pem")], check=True, capture_output=True)
+
+
+def test_il_certificato_dei_convertitori_si_legge(rete):
+    """1.29.0: nome e scadenza del certificato dei convertitori, per gli avvisi (il servizio della pagina non puo'
+    leggerlo: lo legge root e lo scrive per lui)."""
+    r = rete
+    assert r.certificato_del_convertitore() is None                     # non c'e'
+    certificato(r)
+    assert r.certificato_del_convertitore() is None                     # c'e' ma non si legge: niente, senza errori
+    certificato_vero(r, 10)
+    c = r.certificato_del_convertitore()
+    assert c["nome"] == "convertitori-prova" and abs(c["scade"] - (time.time() + 10 * 86400)) < 2 * 86400
+    os.unlink(r.P(r.CONV_TAK))                                         # senza il TAK Server scritto non vale
+    assert r.certificato_del_convertitore() is None
+
+
+def test_dopo_un_ripristino_i_file_tornano_del_gruppo_dei_convertitori(rete, monkeypatch):
+    """1.29.0: dopo un ripristino su un server nuovo i file tornano con i numeri del server di prima; alla prima
+    preparazione si rimettono a root e al gruppo del convertitore di qui. Le cartelle e i collegamenti no."""
+    r = rete
+    certificato(r)
+    d = r.P(r.CONV_CONF_DIR)
+    os.makedirs(os.path.join(d, "nuovo"))
+    os.symlink("/etc/passwd", os.path.join(d, "collegamento"))
+    fatti = []
+    monkeypatch.setattr(r.os, "chown", lambda percorso, u, g: fatti.append((os.path.basename(percorso), u, g)))
+    r.rimetti_i_proprietari(os.getegid())                              # gia' giusti: niente da fare
+    assert fatti == []
+    altro = os.getegid() + 1
+    r.rimetti_i_proprietari(altro)
+    assert sorted(fatti) == [("client.key", os.geteuid(), altro), ("client.pem", os.geteuid(), altro),
+                             ("tak.json", os.geteuid(), altro)]
+
+
+def test_gli_avvisi_sanno_del_certificato_dei_convertitori(rete):
+    """sorveglianza.json (per gli avvisi) porta nome e scadenza del certificato dei convertitori, solo se qui se ne
+    converte qualcuno."""
+    r = rete
+    certificato_vero(r, 20)
+    spec = importlib.util.spec_from_file_location(f"rete_sorv_{time.time_ns()}",
+                                                  os.path.join(RADICE, "server", "rete_meshtastic.py"))
+    vero = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = vero
+    spec.loader.exec_module(vero)
+    try:
+        vero.risorsa = lambda nome, b64: b"x"
+        vero.scrivi_icone_mappa = lambda imp: None
+        vero.scrivi_sito(r.imp, {"ponti": {"a": {"porta": 1}}})
+        senza = json.load(open(vero.P(vero.SORVEGLIANZA)))
+        vero.scrivi_sito(r.imp, {"ponti": {"a": {"porta": 1}, "b": {"porta": 2, "conversione": True,
+                                                                    "porta_pacchetti": 3}}})
+        con = json.load(open(vero.P(vero.SORVEGLIANZA)))
+    finally:
+        sys.modules.pop(spec.name, None)
+    assert senza["convertitore"] is None and [p["nome"] for p in senza["ponti"]] == ["a"]
+    assert con["convertitore"]["nome"] == "convertitori-prova" and con["convertitore"]["scade"] > time.time()

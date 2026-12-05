@@ -7,7 +7,7 @@ function statoGateway(p) {
   else if (v.classe === "pausa") avvisi.push(["attenzione", minuscola(v.parole)]);
   if (d) {
     const c = d.certificato;
-    if (c && c.scade) {
+    if (c && c.scade && !(d.conversione && d.conversione.dove === "server")) {   // di scorta: non e' un problema
       const giorni = Math.floor((c.scade - d.ora) / 86400);
       if (c.scade <= d.ora) avvisi.push(["problema", "certificato TAK scaduto"]);
       else if (giorni < 30) avvisi.push(["attenzione", "il certificato TAK scade tra " + Math.max(1, giorni) + (giorni === 1 ? " giorno" : " giorni")]);

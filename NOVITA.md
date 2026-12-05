@@ -3,6 +3,14 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.29.0
+
+- **Avviso quando sta per scadere il certificato dei convertitori.** È uno solo per tutti i gateway i cui dati converte il server (dalla 1.28.0 tutti quelli nuovi): quando scade, si fermano tutti insieme. Ora arriva un'email a 30, 7 e 1 giorno dalla scadenza e il giorno in cui scade, una sola per tutto il server, con che cosa fare.
+- Per quei gateway non arriva più l'avviso sul loro certificato: con la conversione nel server è solo di scorta (serve per tornare a convertire sul Raspberry), e per un gateway in ascolto era lo stesso certificato dei convertitori, avvisato una volta per gateway. Sulla pagina della rete il certificato di scorta si vede tra i dettagli, senza avvisi.
+- Dopo un ripristino del backup su un server nuovo, i file del certificato dei convertitori tornano del gruppo giusto alla prima preparazione (installazione o aggiornamento): prima potevano restare con i numeri del server vecchio, e il convertitore non leggeva la sua chiave.
+- Il controllo di un convertitore fermo c'era già: dopo 10 minuti arriva «Gateway X: non collegato al TAK Server», con il motivo.
+- Va aggiornato solo il server della rete; i gateway non cambiano.
+
 ## 1.28.0
 
 - **Un gateway nuovo nasce con la conversione nel server.** Da questa versione è lo standard per ogni installazione nuova: il Raspberry manda al server della rete i pacchetti della radio, il server li converte e parla con il TAK Server, e il Raspberry trasmette alle radio quello che il server gli passa (la funzione è quella della 1.27.0).

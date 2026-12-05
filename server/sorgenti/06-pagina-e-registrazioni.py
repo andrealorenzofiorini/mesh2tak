@@ -30,11 +30,14 @@ def scrivi_sito(imp: Impostazioni, reg: dict) -> None:
         sito["tak"] = imp.tak()       # il TAK Server dello stack: la pagina lo propone per i gateway nuovi
     scrivi(P(SITO_DIR + "/ponti.json"), json.dumps(sito, ensure_ascii=False, indent=1) + "\n")
     # per gli avvisi del servizio (senza privilegi): dove chiedere lo stato dei ponti e dove mandare le email; dalla
-    # 1.21.0 anche la piattaforma (con lo stack takit il servizio fa anche da pagina e le email le manda root)
+    # 1.21.0 anche la piattaforma (con lo stack takit il servizio fa anche da pagina e le email le manda root); dalla
+    # 1.29.0 la scadenza del certificato dei convertitori, se qui se ne converte qualcuno (il servizio non puo'
+    # leggerlo: e' nella cartella dei convertitori)
     scrivi(P(SORVEGLIANZA), json.dumps({"formato": 1, "pagina": imp.url(), "piattaforma": imp.tipo,
                                         "console": porta_console(imp) if imp.tipo == INFRA_TAK else 0,
                                         "ponti": [{"nome": n, "porta": p["porta"]}
-                                                  for n, p in sorted(reg["ponti"].items())]},
+                                                  for n, p in sorted(reg["ponti"].items())],
+                                        "convertitore": certificato_del_convertitore() if convertiti(reg) else None},
                                        ensure_ascii=False, indent=1) + "\n")
     scrivi_riassunto_nuovi(leggi_impostazioni_nuovi())
     scrivi_icone_mappa(imp)

@@ -65,6 +65,8 @@ class Sorveglianza:
     """Ogni minuto chiede lo stato a ogni ponte (attraverso il suo tunnel) e manda un'email con la posta di
     infra-TAK, agli stessi destinatari degli avvisi di Guard Dog: quando un problema dura da 10 minuti e quando
     passa, quando il certificato sta per scadere, quando la corrente non basta e quando un Raspberry si riavvia.
+    Dalla 1.29.0 anche quando sta per scadere il certificato dei convertitori di questo server: un avviso solo per
+    tutti i gateway che converte (e per quelli niente avviso del loro certificato, che non e' quello che usano).
     Tutto su file: dopo un riavvio del servizio non rimanda e non perde gli avvisi."""
 
     OGNI_S = float(os.environ.get("RETE_PROVA_AVVISI_OGNI", "60"))
@@ -111,6 +113,8 @@ class Sorveglianza:
             d["tentativo"] = 0
         if not isinstance(d.get("ripetitori"), dict):
             d["ripetitori"] = {}
+        if not isinstance(d.get("convertitore"), dict):
+            d["convertitore"] = {}
         return d
 
     def _salva(self) -> None:
@@ -152,6 +156,7 @@ class Sorveglianza:
                     print(f"icone: gateway {nome} ({type(e).__name__}: {e})", flush=True)
         with self.lock:
             self._valuta_ripetitori(stati, self.ora())
+            self._valuta_convertitore(cfg, self.ora())
         self._consegna(cfg)
 
     @classmethod
@@ -234,6 +239,31 @@ class Sorveglianza:
                         self._accoda("", codice, "risolto", ora, dal=q["dal"], id=chiave, titolo=nome,
                                      gateway=r["gateway"], batteria=b)
 
+    def _valuta_convertitore(self, cfg: dict, ora: float) -> None:
+        """Il certificato dei convertitori (dalla 1.29.0): lo stesso per tutti i gateway convertiti qui, quindi un
+        avviso solo, alle stesse soglie di quello dei gateway. Lo legge root (in sorveglianza.json): qui ci sono solo
+        nome e scadenza. Senza gateway da convertire, o senza certificato, non c'e' niente da dire."""
+        c = _d(cfg.get("convertitore"))
+        scade = c.get("scade")
+        n = self.s["convertitore"]
+        if not isinstance(scade, (int, float)) or isinstance(scade, bool):
+            n.clear()
+            self.s["coda"] = [m for m in self.s["coda"]
+                              if not (m.get("ponte") == "" and m.get("codice") == "certificato_convertitore")]
+            return
+        if n.get("scade") != scade:                     # primo giro, o certificato rifatto
+            n["scade"], n["livello"] = scade, None
+        rimasti = (scade - ora) / 86400
+        livello = None
+        for g in self.GIORNI_CERTIFICATO:
+            if rimasti < g:
+                livello = g
+        if livello is not None and (n.get("livello") is None or livello < n["livello"]):
+            n["livello"] = livello
+            self._accoda("", "certificato_convertitore", "info", ora, scade=scade,
+                         nome_cert=re.sub(r"[^\w.@-]", "", str(c.get("nome") or ""))[:64],
+                         stack=cfg.get("piattaforma") == TAKIT_STACK)
+
     def _accoda(self, nome: str, codice: str, tipo: str, ora: float, **dati) -> None:
         self.s["coda"].append(dict(dati, ponte=nome, codice=codice, tipo=tipo, quando=ora))
         del self.s["coda"][:-self.CODA_MAX]
@@ -297,7 +327,11 @@ class Sorveglianza:
             p["avvio"] = avvio
         cert = _d(st.get("certificato"))
         scade = cert.get("scade")
-        if isinstance(scade, (int, float)) and not isinstance(scade, bool):
+        # dalla 1.29.0: per un gateway i cui dati converte il server il certificato che conta e' quello dei
+        # convertitori (avviso a parte, uno solo): il suo e' di scorta (conversione nel server) o e' proprio quello
+        # dei convertitori (in ascolto, la pagina e' del convertitore)
+        del_convertitore = _d(st.get("conversione")).get("dove") == "server" or st.get("ascolto") is True
+        if isinstance(scade, (int, float)) and not isinstance(scade, bool) and not del_convertitore:
             if p.get("cert_scade") != scade:          # primo stato o certificato rinnovato
                 p["cert_scade"], p["cert_livello"] = scade, None
             rimasti = (scade - ora) / 86400
@@ -452,6 +486,30 @@ class Sorveglianza:
             return (f"Gateway {n}: il certificato TAK scade il {giorno_it(scade)}",
                     f"Il certificato{chi} del gateway {n} scade il {giorno_it(scade)}, tra {giorni} "
                     f"giorn{'o' if giorni == 1 else 'i'}. Dopo, il gateway non entra piu' nel TAK Server.\n{rinnovo}")
+        if codice == "certificato_convertitore":
+            scade = m.get("scade") or 0
+            chi = f" {m['nome_cert']}" if m.get("nome_cert") else ""
+            if m.get("stack"):
+                # (oggi la console dello stack ridà il certificato che c'e', non ne fa uno nuovo: lo si dice)
+                rinnovo = (f"Cosa fare: nel TAK Server dello stack va fatto un certificato nuovo per il programma{chi} "
+                           "e va ridato alla rete radio. La console dello stack oggi non rinnova da sola i certificati dei "
+                           "programmi: chiedi a chi cura lo stack di farlo prima di quel giorno.")
+            else:
+                rinnovo = ("Cosa fare: nella console infra-TAK crea un certificato nuovo per i convertitori (TAK "
+                           "Server, Create Client Certificate, lettura e scrittura BOTH sul canale della squadra, "
+                           "Integration package), copialo sul server e lancia:  sudo bash rete-meshtastic.sh "
+                           "certificato-convertitore --pacchetto NOMEFILE.zip")
+            conseguenza = ("i gateway i cui dati converte questo server non arrivano piu' al TAK Server, e quello che "
+                           "dal TAK Server e' per le loro radio non parte piu'")
+            if scade <= q:
+                return ("Certificato dei convertitori scaduto",
+                        f"Il certificato{chi} con cui questo server manda al TAK Server i dati dei gateway che converte "
+                        f"e' scaduto il {giorno_it(scade)}: {conseguenza}.\n{rinnovo}")
+            giorni = max(1, int((scade - q) // 86400))
+            return (f"Certificato dei convertitori: scade il {giorno_it(scade)}",
+                    f"Il certificato{chi} con cui questo server manda al TAK Server i dati dei gateway che converte "
+                    f"scade il {giorno_it(scade)}, tra {giorni} giorn{'o' if giorni == 1 else 'i'}. Dopo, "
+                    f"{conseguenza}.\n{rinnovo}")
         if codice == "corrente":
             volte = f"; {m['volte']} da quando il gateway e' acceso" if isinstance(m.get("volte"), int) else ""
             ultima = m.get("ultima") if isinstance(m.get("ultima"), (int, float)) else q
