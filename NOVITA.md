@@ -9,7 +9,8 @@ pubblica la release con queste righe, che la pagina della rete mostra prima di a
 - Per quei gateway non arriva più l'avviso sul loro certificato: con la conversione nel server è solo di scorta (serve per tornare a convertire sul Raspberry), e per un gateway in ascolto era lo stesso certificato dei convertitori, avvisato una volta per gateway. Sulla pagina della rete il certificato di scorta si vede tra i dettagli, senza avvisi.
 - Dopo un ripristino del backup su un server nuovo, i file del certificato dei convertitori tornano del gruppo giusto alla prima preparazione (installazione o aggiornamento): prima potevano restare con i numeri del server vecchio, e il convertitore non leggeva la sua chiave.
 - Il controllo di un convertitore fermo c'era già: dopo 10 minuti arriva «Gateway X: non collegato al TAK Server», con il motivo.
-- Va aggiornato solo il server della rete; i gateway non cambiano.
+- Wi-Fi del gateway: se il sistema ferma il servizio proprio mentre il suo Wi-Fi si sta aprendo, ora lo richiude (prima restava aperto fino all'avvio successivo).
+- Per l'avviso del certificato basta aggiornare il server della rete.
 
 ## 1.28.0
 

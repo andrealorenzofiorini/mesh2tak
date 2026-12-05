@@ -65,7 +65,10 @@ if a[:3] == ["connection", "up", "id"]:
             print("Error: Connection activation failed: AP mode not supported"); salva(); sys.exit(4)
         s["attivi"] = [x for x in s["attivi"] if x[1] != "802-11-wireless"] + [[nome, "802-11-wireless"]]
         s["dns_alla_apertura"] = os.path.exists(os.path.join(os.environ["MESH2TAK_WIFI_RADICE"], "etc/NetworkManager/dnsmasq-shared.d/mesh2tak-configura.conf"))
-        salva(); sys.exit(0)
+        salva()
+        if os.path.exists(STATO + ".lento"):
+            import time; time.sleep(5)       # acceso, ma nmcli non ha ancora risposto
+        sys.exit(0)
     ssid = bytes(int(x) for x in testo.split("ssid=")[1].split("\n")[0].split(";") if x).decode()
     psk = testo.split("psk=")[1].split("\n")[0].replace("\\\\", "\\") if "psk=" in testo else ""
     s["provate"].append([ssid, psk, "sae" if "key-mgmt=sae" in testo else "psk" if psk else "aperta"])
@@ -369,6 +372,17 @@ def test_fermato_dal_sistema_chiude_il_suo_wifi(impianto):
     dns = impianto.radice / "etc/NetworkManager/dnsmasq-shared.d/mesh2tak-configura.conf"
     assert dns.exists()
     impianto.ferma()                       # come "systemctl stop": SIGTERM
+    assert not impianto.aperto() and not dns.exists(), impianto.registro()
+
+
+def test_fermato_mentre_si_apre_lo_richiude(impianto):
+    """1.29.0: fermato dal sistema quando il Wi-Fi e' gia' acceso ma nmcli non ha ancora risposto. Prima il servizio
+    non lo sapeva aperto e lo lasciava cosi' (su GitHub e' capitato una volta nella prova qui sopra)."""
+    (impianto.stato_nm.parent / (impianto.stato_nm.name + ".lento")).write_text("")
+    impianto.avvia()
+    assert aspetta(impianto.aperto), impianto.registro()
+    dns = impianto.radice / "etc/NetworkManager/dnsmasq-shared.d/mesh2tak-configura.conf"
+    impianto.ferma()
     assert not impianto.aperto() and not dns.exists(), impianto.registro()
 
 

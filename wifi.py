@@ -247,13 +247,16 @@ class Gestore:
         except OSError as e:
             registra(f"non riesco a preparare il Wi-Fi del gateway: {e}")
             return False
+        # (dalla 1.29.0) da qui e' come aperto: se il sistema ferma il servizio proprio adesso, il "finally" di main()
+        # lo richiude (prima restava aperto: "aperto" diventava vero solo dopo l'accensione). Se non si apre, chiudi()
+        # lo rimette a falso.
+        self.aperto = True
         esegui(["nmcli", "connection", "load", f"{RETI_NM}/{PROFILO}.nmconnection"])
         codice, uscita = esegui(["nmcli", "--wait", "30", "connection", "up", "id", PROFILO], attesa=45)
         if codice != 0:
             registra(f"il Wi-Fi del gateway non si apre: {uscita.strip()[-300:]}")
             self.chiudi()
             return False
-        self.aperto = True
         self.ultima_richiesta = time.time()
         self.avvia_pagina()
         registra(f"senza rete: aperto il Wi-Fi '{self.conf['nome']}' (pagina http://{INDIRIZZO})")
