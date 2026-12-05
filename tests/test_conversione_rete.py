@@ -350,5 +350,5 @@ def test_gli_avvisi_sanno_del_certificato_dei_convertitori(rete):
         con = json.load(open(vero.P(vero.SORVEGLIANZA)))
     finally:
         sys.modules.pop(spec.name, None)
-    assert senza["convertitore"] is None and [p["nome"] for p in senza["ponti"]] == ["a"]
+    assert "convertitore" not in senza and [p["nome"] for p in senza["ponti"]] == ["a"]   # com'era prima
     assert con["convertitore"]["nome"] == "convertitori-prova" and con["convertitore"]["scade"] > time.time()
