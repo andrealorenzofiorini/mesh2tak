@@ -308,6 +308,7 @@ def test_pausa_e_icone_arrivano_al_convertitore():
     aggiunte = {"impostazioni": {"squadra": "Red"}, "icone": None, "pausa": "IN PAUSA: radio in gestione dalle 10:15"}
     chiesti = []
     i = m.Inoltro(porta_libera())
+    i.principale = True              # (dalla 1.30.0 detto a parte: 'trasmetti' c'e' anche per gli altri server)
     i.trasmetti = lambda filo: (chiesti.append(filo), (200, {"esito": "trasmesso"}))[1]
     i.aggiunte = lambda: dict(aggiunte)
     i.avvia()

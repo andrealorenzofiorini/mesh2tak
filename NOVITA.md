@@ -3,6 +3,13 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.30.0
+
+- **Un gateway nei due sensi per due server insieme.** Per un passaggio da un server all'altro: il gateway lavora come sempre per il suo server, manda la copia dei pacchetti all'altro (`--inoltro`) e, con `--inoltro-trasmette=si`, permette anche all'altro di far trasmettere alle radio quello che arriva dal suo TAK Server. Sul Raspberry: `sudo bash installa-ponte-meshtastic.sh --inoltro-trasmette=si` (`=no` lo spegne; di serie è spento).
+- Che cosa va in aria lo decide sempre il Raspberry: solo pacchetti TAK, sul canale della squadra, e per gli altri server tutti insieme al massimo il tempo radio impostato (a parte quello del suo server). Lo stesso oggetto arrivato da più server (lo stesso utente, un programma collegato a tutti e due) va in aria una volta sola; vale anche per la conversione nel server.
+- Il server che riceve la copia non cambia: lo stesso convertitore, che trasmette solo se il gateway lo permette. Il suo certificato del TAK Server deve poter leggere (nello stack lo fa il pulsante del certificato dalla 2.1.3). Sulla pagina della rete la scheda dice "In ascolto, nei due sensi".
+- Va aggiornato il gateway (che decide) e il server che riceve la copia (che converte); il server principale del gateway no.
+
 ## 1.29.0
 
 - **Avviso quando sta per scadere il certificato dei convertitori.** È uno solo per tutti i gateway i cui dati converte il server (dalla 1.28.0 tutti quelli nuovi): quando scade, si fermano tutti insieme. Ora arriva un'email a 30, 7 e 1 giorno dalla scadenza e il giorno in cui scade, una sola per tutto il server, con che cosa fare.

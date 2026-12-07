@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-VERSIONE = "1.29.0"
+VERSIONE = "1.30.0"
 CONFIG_PREDEFINITA = "/etc/mesh2tak/mesh2tak.conf"
 
 log = logging.getLogger("mesh2tak")
@@ -155,6 +155,10 @@ class Config:
     inoltro_porta: int = 9447                  # solo sul Raspberry (127.0.0.1): ci arrivano i tunnel degli altri server
     inoltro_errore: str = ""                   # configurazione non valida: inoltro spento, il ponte lavora
     inoltro_reti_scritte: str = ""             # dalla 1.26.0: 'reti' com'e' nel file, per la pagina della rete
+    # dalla 1.30.0: anche i server di 'reti' possono far trasmettere alle radio quello che arriva dal loro TAK Server
+    # (sempre e solo pacchetti TAK, sul canale della squadra, dentro un tetto di tempo radio deciso qui). Spento di
+    # serie: serve quando un gateway deve lavorare nei due sensi per due server, per esempio durante un passaggio.
+    inoltro_trasmette: bool = False
     # dalla 1.27.0: dove si convertono i pacchetti della radio per il TAK Server. "gateway": qui, come sempre.
     # "server": il Raspberry manda i pacchetti al server della rete (quello di [accesso_esterno]) e trasmette alle
     # radio quello che il server gli passa; al TAK Server parla solo il server, e qui non serve il certificato TAK.
@@ -237,6 +241,7 @@ def carica_config(percorso: str) -> Config:
                                          leggi("inoltro", "reti", predefinito="").replace(";", ",").split(",")
                                          if x.strip())),
         inoltro_porta=leggi("inoltro", "porta", int, predefinito=base.inoltro_porta),
+        inoltro_trasmette=leggi("inoltro", "trasmette", bool, predefinito=base.inoltro_trasmette),
         conversione=conversione,
         pacchetti_porta=leggi("tak", "porta_pacchetti", int, predefinito=base.pacchetti_porta),
     )
@@ -261,6 +266,7 @@ def carica_config(percorso: str) -> Config:
         cfg.gestione_porta_app = 0
         cfg.gestione_nodo_pagina = ""
         cfg.inoltro_reti = ()
+        cfg.inoltro_trasmette = False
         cfg.conversione = "gateway"            # (un convertitore converte lui: non puo' chiederlo a un altro)
     elif tipo_colleg not in ("tcp", "serial"):
         raise ErroreConfig("collegamento deve iniziare con 'tcp:' o 'serial:'")

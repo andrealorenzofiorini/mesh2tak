@@ -387,9 +387,14 @@ function disegnaPonte(p) {
   b.type = "button";
   if (p.ascolto) {
     // dalla 1.23.0: il gateway lavora per un altro server e qui manda solo una copia dei pacchetti
-    azione.append(el("small", null, "In ascolto: questo gateway lavora per un altro server. Qui arrivano solo i " +
-                                    "pacchetti che riceve dalla radio, e li converte questo server. Da qui non si " +
-                                    "comanda né il gateway né la radio."));
+    // (dalla 1.30.0 il gateway puo' permettere anche a questo server di far trasmettere alle radio)
+    azione.append(el("small", null, d && d.ascolto_trasmette ?
+      "In ascolto, nei due sensi: questo gateway lavora per un altro server, ma qui arrivano i pacchetti che riceve " +
+      "dalla radio e quello che arriva da questo TAK Server lo trasmette alle radio, nei limiti di tempo radio che " +
+      "decide il gateway. Da qui non si comanda né il gateway né la radio." :
+      "In ascolto: questo gateway lavora per un altro server. Qui arrivano solo i " +
+      "pacchetti che riceve dalla radio, e li converte questo server. Da qui non si " +
+      "comanda né il gateway né la radio."));
   } else if (!d) {
     b.disabled = true;
     azione.append(b, el("small", null, "Si apre quando il gateway è raggiungibile"));
@@ -420,7 +425,8 @@ function disegnaPonte(p) {
       x.richiesta === "rifiutata" ? "rifiutato da quel server" :
       x.richiesta === "server_da_preparare" ? "quel server non riceve richieste: l'indirizzo è giusto?" : "non collegato";
     capo.append(el("p", "spiega", "Manda una copia dei pacchetti anche a: " + d.inoltro.server.map((x) =>
-      String(x.rete || "").replace(/^https:\/\//, "") + " (" + aChePunto(x) + ")").join(", ") + "."));
+      String(x.rete || "").replace(/^https:\/\//, "") + " (" + aChePunto(x) + ")").join(", ") + "." +
+      (d.inoltro.trasmette ? " Anche quei server possono far trasmettere alle radio, nel loro tetto di tempo radio." : "")));
   }
   // dalla 1.27.0: chi converte per il TAK Server i dati delle radio, il Raspberry (come sempre) o questo server.
   // Il registro del server (p.conversione) e il Raspberry (d.conversione) devono dire la stessa cosa: se no, lo si dice.

@@ -64,6 +64,7 @@ def test_1_senza_certificato_non_si_approva(rete, tmp_path):
     rete.cfg.conversione = "server"           # lo stato che la pagina legge dal gateway dice chi converte
     rete.trasmessi, rete.riferiti = [], []
     rete.pacchetti = m.Inoltro(porta_libera())
+    rete.pacchetti.principale = True
     rete.pacchetti.trasmetti = lambda filo: (rete.trasmessi.append(filo), (200, {"esito": "trasmesso"}))[1]
     rete.pacchetti.riferisci = rete.riferiti.append
     rete.pacchetti.aggiunte = lambda: {"impostazioni": {"squadra": "Red", "invio": True, "validita_min": 90,

@@ -33,6 +33,8 @@ class Ponte:
         # dalla 1.27.0: i pacchetti per il server della rete, quando converte lui ('conversione = server')
         self.pacchetti: Optional["Inoltro"] = None
         self.convertitore: dict = {}               # quello che il convertitore del server dice di se'
+        # (sul server, convertitore di un gateway in ascolto, dalla 1.30.0) il gateway gli permette di trasmettere
+        self.ascolto_trasmette = False
         # nel registro: dove va quello che si sente in radio (con la conversione nel server, al convertitore)
         self.verso = "-> convertitore del server" if isinstance(tak, TakNelServer) else "-> TAK"
         self._inoltro_guasto = False
@@ -68,6 +70,8 @@ class Ponte:
         self._ultima_ricarica = time.time()
         self._credito_server = 0.0              # (conversione nel server) tempo radio per le richieste del server
         self._ricarica_server: Optional[float] = None
+        self._credito_ascolto = 0.0             # (dalla 1.30.0) tempo radio per gli altri server, tutti insieme
+        self._ricarica_ascolto: Optional[float] = None
         self._fermo = threading.Event()
         self._thread_uscite: Optional[threading.Thread] = None
 
@@ -870,11 +874,16 @@ class Ponte:
     # ---- conversione nel server (dalla 1.27.0): il convertitore chiede di trasmettere, e dice come sta ----
 
     LIMITE_DAL_SERVER = 2.0           # il Raspberry rifiuta oltre il doppio del tempo radio impostato
+    LIMITE_DAGLI_ALTRI = 1.0          # (dalla 1.30.0) gli altri server, tutti insieme: il tempo radio impostato
 
-    def trasmetti_per_il_server(self, filo: bytes) -> Tuple[int, dict]:
+    def trasmetti_per_il_server(self, filo: bytes, ascolto: bool = False) -> Tuple[int, dict]:
         """Un pacchetto TAK che il convertitore del server chiede di trasmettere alle radio. Qui si decide tutto
         quello che conta in aria: solo pacchetti TAK, solo sul canale della squadra, con i salti del nodo e non
-        oltre un tetto di tempo radio che il server non puo' alzare. (codice HTTP, risposta)"""
+        oltre un tetto di tempo radio che il server non puo' alzare. (codice HTTP, risposta)
+        Dalla 1.30.0 lo chiedono anche gli altri server ('ascolto', se il Raspberry lo permette), con un tetto loro.
+        E da tutti, anche dal TAK Server di questo gateway, lo stesso oggetto va in aria una volta sola: due server
+        che ricevono lo stesso messaggio (lo stesso utente, un programma collegato a tutti e due) non lo
+        raddoppiano."""
         if not self.cfg.invio_radio:
             return 403, {"errore": "su questo gateway l'invio alle radio e' spento"}
         if not filo or len(filo) > MAX_FILO:
@@ -884,18 +893,35 @@ class Ponte:
             return 503, {"errore": "il gateway non e' collegato alla sua radio"}
         if canale is None:
             return 503, {"errore": "sulla radio del gateway non c'e' un canale privato della squadra"}
+        impronta = None
+        if self.sdk is not None:
+            try:
+                impronta = self.sdk.impronta(self.sdk.decodifica(filo))
+            except Exception:  # noqa: non leggibile qui: si trasmette come prima, senza confronto
+                impronta = None
+        if impronta is not None and (impronta in self._trasmessi or impronta in self._sentiti_in_radio
+                                     or self.coda_radio.contiene(impronta)):
+            self.contatori["radio_doppioni_scartati"] += 1
+            return 200, {"esito": "gia' trasmesso", "aria_s": 0}
         durata = tempo_in_aria(len(filo), self.preset)
         with self._lock_invio:
             ora = time.time()
-            quota = self.LIMITE_DAL_SERVER * self.cfg.tempo_radio_percento / 100.0
-            if self._ricarica_server is None:
-                self._credito_server = self.RISERVA_RADIO_S * quota
+            if ascolto:
+                quota = self.LIMITE_DAGLI_ALTRI * self.cfg.tempo_radio_percento / 100.0
+                credito, ricarica = self._credito_ascolto, self._ricarica_ascolto
             else:
-                self._credito_server = min(self._credito_server + (ora - self._ricarica_server) * quota,
-                                           self.RISERVA_RADIO_S * quota)
-            self._ricarica_server = ora
-            if self._credito_server < durata:
-                self.contatori["radio_rifiutati_al_server"] += 1
+                quota = self.LIMITE_DAL_SERVER * self.cfg.tempo_radio_percento / 100.0
+                credito, ricarica = self._credito_server, self._ricarica_server
+            if ricarica is None:
+                credito = self.RISERVA_RADIO_S * quota
+            else:
+                credito = min(credito + (ora - ricarica) * quota, self.RISERVA_RADIO_S * quota)
+            if credito < durata:
+                if ascolto:
+                    self._credito_ascolto, self._ricarica_ascolto = credito, ora
+                else:
+                    self._credito_server, self._ricarica_server = credito, ora
+                self.contatori["radio_rifiutati_agli_altri" if ascolto else "radio_rifiutati_al_server"] += 1
                 return 429, {"errore": "troppo tempo radio chiesto dal server: il gateway aspetta"}
             try:
                 iface.sendData(filo, destinationId=BROADCAST, portNum=PORTA_ATAK_V2, wantAck=False,
@@ -903,9 +929,17 @@ class Ponte:
             except Exception as e:  # noqa
                 log.warning("Trasmissione alla radio chiesta dal server non riuscita (%s)", e)
                 return 502, {"errore": f"la radio non ha preso il pacchetto: {pulisci(str(e), 120)}"}
-            self._credito_server -= durata
+            if ascolto:
+                self._credito_ascolto, self._ricarica_ascolto = credito - durata, ora
+            else:
+                self._credito_server, self._ricarica_server = credito - durata, ora
+            if impronta is not None:
+                self._trasmessi.aggiungi(impronta)
         self.contatori["radio_trasmessi"] += 1
-        log.info("-> radio (dal convertitore del server): pacchetto TAK, %d byte, %.1f s in aria", len(filo), durata)
+        if ascolto:
+            self.contatori["radio_trasmessi_per_altri"] += 1
+        log.info("-> radio (%s): pacchetto TAK, %d byte, %.1f s in aria",
+                 "da un altro server" if ascolto else "dal convertitore del server", len(filo), durata)
         return 200, {"esito": "trasmesso", "aria_s": round(durata, 2)}
 
     def riferito_dal_server(self, d: dict) -> None:
@@ -1147,7 +1181,9 @@ class Ponte:
                 "radio_sulla_mappa": sum(1 for r in radio if r["sulla_mappa"]),
                 "validita_min": self.cfg.validita_min,
                 "conteggi": {k: contatori.get(k, 0) for k in
-                             ("inoltrate", "ripetute", "radio_al_server", "server_eventi", "radio_trasmessi")},
+                             ("inoltrate", "ripetute", "radio_al_server", "server_eventi", "radio_trasmessi",
+                              # dalla 1.30.0: per gli altri server, e gli oggetti arrivati due volte non ripetuti
+                              "radio_trasmessi_per_altri", "radio_doppioni_scartati")},
                 "conteggi_dal": round(self._ultimo_riepilogo),
                 "coda_radio": len(self.coda_radio),
             }

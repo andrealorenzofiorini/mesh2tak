@@ -48,6 +48,8 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                     {"porta": cfg.inoltro_porta, "pacchetti": 0, "letto": 0, "errore": cfg.inoltro_errore,
                      "server": []} if cfg.inoltro_errore else None),
         "ascolto": cfg.collegamento.startswith("inoltro:"),
+        # dalla 1.30.0, sul server: il gateway in ascolto lascia trasmettere alle radio anche questo server
+        "ascolto_trasmette": ponte.ascolto_trasmette,
         # dalla 1.13.0: quelle che si cambiano dalla pagina della rete ("Gestisci il Raspberry")
         "impostazioni": {"squadra": cfg.squadra, "validita_min": cfg.validita_min,
                          "aggiornamento_min": cfg.aggiornamento_min, "errore_massimo_m": cfg.errore_massimo_m,
@@ -56,6 +58,7 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                          "pausa_massima_min": cfg.gestione_pausa_massima_min,
                          # dalla 1.26.0: la copia verso altri server si accende e si spegne dalla pagina
                          "inoltro_reti": cfg.inoltro_reti_scritte,
+                         "inoltro_trasmette": cfg.inoltro_trasmette,       # dalla 1.30.0
                          # dalla 1.27.0: chi converte ("gateway" o "server"), e se si puo' tornare al gateway
                          # (serve il suo certificato del TAK Server, che un gateway nato "server" non ha)
                          "conversione": cfg.conversione,
@@ -332,6 +335,7 @@ def main(argv=None) -> int:
     if nel_server and not cfg.conversione_errore:
         try:
             pacchetti = Inoltro(cfg.pacchetti_porta)
+            pacchetti.principale = True
             pacchetti.trasmetti = ponte.trasmetti_per_il_server
             pacchetti.riferisci = ponte.riferito_dal_server
             pacchetti.aggiunte = lambda: per_il_convertitore(cfg, ponte)
@@ -366,14 +370,19 @@ def main(argv=None) -> int:
     elif cfg.inoltro_reti:
         try:
             inoltro = Inoltro(cfg.inoltro_porta)
+            if cfg.inoltro_trasmette:
+                # dalla 1.30.0: anche gli altri server possono far trasmettere alle radio (tetto di tempo a parte)
+                inoltro.trasmetti = lambda filo: ponte.trasmetti_per_il_server(filo, ascolto=True)
+                inoltro.radio = lambda: {"invio": cfg.invio_radio, "tempo_radio_percento": cfg.tempo_radio_percento}
             inoltro.avvia()
             for rete in cfg.inoltro_reti:
                 t = AccessoEsterno(cfg, cfg.inoltro_porta, rete=rete, inoltro=True)
                 t.avvia()
                 tunnel_inoltro.append(t)
             ponte.inoltro = inoltro
-            log.info("Inoltro: una copia dei pacchetti ricevuti dalla radio va anche a %s (solo ascolto: da li' "
-                     "non si comanda ne' il gateway ne' la radio)", ", ".join(cfg.inoltro_reti))
+            log.info("Inoltro: una copia dei pacchetti ricevuti dalla radio va anche a %s (%s)", ", ".join(cfg.inoltro_reti),
+                     "possono anche far trasmettere alle radio pacchetti TAK, dentro il loro tetto di tempo radio"
+                     if cfg.inoltro_trasmette else "solo ascolto: da li' non si comanda ne' il gateway ne' la radio")
         except Exception as e:  # noqa
             log.error("Inoltro verso altri server non avviato (%s): il gateway lavora lo stesso", e)
             # (dalla 1.25.0) niente a meta': quello che era gia' partito si ferma, e lo stato dice "nessun inoltro"
@@ -413,6 +422,7 @@ def main(argv=None) -> int:
     attesa_remota = 3.0 * float(os.environ.get("MESH2TAK_ATTESE") or 1)   # (nelle prove automatiche: piu' breve)
     remoto_avvisato = False
     principale_avvisato = False
+    trasmette_avvisato = False
     prossimo_rapporto = 0.0
     while not fermo.is_set():
         if pausa.attiva:
@@ -444,8 +454,24 @@ def main(argv=None) -> int:
             continue
         remoto_avvisato = False
         principale = solo_ascolto and getattr(iface, "principale", False)
+        trasmette = solo_ascolto and not principale and getattr(iface, "trasmette", False)
         if solo_ascolto and not principale:
-            cfg.invio_radio = False       # gateway in ascolto: verso le sue radio non si manda niente
+            cfg.invio_radio = False       # gateway in ascolto: verso le sue radio non si manda niente...
+            if trasmette:
+                # ...a meno che (dalla 1.30.0) il gateway lo permetta: allora con i suoi limiti, che il Raspberry
+                # comunque fa rispettare
+                r = getattr(iface, "radio_gateway", None) or {}
+                cfg.invio_radio = r.get("invio") is True
+                t = r.get("tempo_radio_percento")
+                if isinstance(t, (int, float)) and not isinstance(t, bool) and 0.1 <= t <= 10:
+                    cfg.tempo_radio_percento = float(t)
+            ponte.ascolto_trasmette = bool(trasmette and cfg.invio_radio and sdk is not None)
+            if trasmette and not trasmette_avvisato:
+                trasmette_avvisato = True
+                log.info("Il gateway (mesh2tak %s) lascia trasmettere anche a questo server: verso le radio %s",
+                         getattr(iface, "versione_gateway", "?") or "?",
+                         f"chat e oggetti, al massimo {cfg.tempo_radio_percento:g}% del tempo radio"
+                         if ponte.ascolto_trasmette else "niente (invio spento sul gateway)")
         if principale:
             # dalla 1.27.0: il gateway ha affidato la conversione a questo server. Impostazioni e icone sono le sue
             # (si cambiano dalla pagina della rete, come sempre), e quello che arriva dal TAK Server per le radio lo

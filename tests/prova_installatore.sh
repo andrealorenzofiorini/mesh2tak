@@ -436,6 +436,17 @@ controlla "--inoltro scrive il server nella configurazione, il resto non cambia"
 controlla "il gateway parte con l'inoltro acceso" 'sleep 3; grep -q "Inoltro: una copia dei pacchetti" "$STUB/servizio.log"'
 esegui boot2 /tmp/pi-run3e3.log; U3E3=$?
 controlla "a un rilancio senza opzioni l'inoltro resta" '[ $U3E3 = 0 ] && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf'
+# dalla 1.30.0 quei server possono anche far trasmettere alle radio: spento finche' non lo si chiede
+controlla "di serie gli altri server non trasmettono" 'grep -qx "trasmette = no" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3t.log --inoltro-trasmette=si; U3E3T=$?
+controlla "--inoltro-trasmette=si lo scrive, il resto non cambia" '[ $U3E3T = 0 ] && grep -qx "trasmette = si" /etc/mesh2tak/mesh2tak.conf && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf && grep -q "far trasmettere alle radio (solo pacchetti TAK" /tmp/pi-run3e3t.log'
+controlla "il gateway parte dicendolo" 'sleep 3; grep -q "possono anche far trasmettere alle radio" "$STUB/servizio.log"'
+esegui boot2 /tmp/pi-run3e3u.log; U3E3U=$?
+controlla "a un rilancio senza opzioni resta" '[ $U3E3U = 0 ] && grep -qx "trasmette = si" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3v.log --inoltro-trasmette=forse; U3E3V=$?
+controlla "un valore sbagliato si ferma e non cambia niente" '[ $U3E3V != 0 ] && grep -q "Con --inoltro-trasmette" /tmp/pi-run3e3v.log && grep -qx "trasmette = si" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3w.log --inoltro-trasmette=no; U3E3W=$?
+controlla "--inoltro-trasmette=no lo spegne" '[ $U3E3W = 0 ] && grep -qx "trasmette = no" /etc/mesh2tak/mesh2tak.conf'
 esegui boot2 /tmp/pi-run3e4.log --inoltro=http://non-cifrato.lan; U3E4=$?
 controlla "un indirizzo non https viene rifiutato e non cambia niente" '[ $U3E4 != 0 ] && grep -q "Indirizzo non valido per --inoltro" /tmp/pi-run3e4.log && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf'
 esegui boot2 /tmp/pi-run3e5.log --inoltro=no; U3E5=$?

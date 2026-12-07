@@ -16,6 +16,9 @@ class Inoltro:
     Dalla 1.27.0 la stessa cosa serve, su un'altra porta, al server della rete quando la conversione e' affidata a
     lui ('conversione = server'): li' il server puo' anche chiedere di trasmettere alle radio un pacchetto TAK e
     dire se arriva al suo TAK Server ('trasmetti' e 'riferisci', che sulla porta degli altri server non ci sono).
+    Dalla 1.30.0, solo se il Raspberry lo permette ('[inoltro] trasmette = si'), anche gli altri server possono
+    chiedere di trasmettere un pacchetto TAK ('trasmetti', non 'riferisci'): cosi' un gateway lavora nei due sensi
+    per due server insieme. Che cosa va in aria lo decide sempre il Raspberry, con un tetto di tempo radio per loro.
     """
 
     PORTE = (PORTA_POSITION, PORTA_NODEINFO, PORTA_TELEMETRY, PORTA_ATAK_V1, PORTA_ATAK_V2)
@@ -39,6 +42,8 @@ class Inoltro:
         self._server: Optional[http.server.ThreadingHTTPServer] = None
         # dalla 1.27.0, solo per il server della rete che converte per questo gateway (None: porta di solo ascolto)
         self.trasmetti: Optional[Callable[[bytes], Tuple[int, dict]]] = None
+        self.principale = False                # (dalla 1.30.0) solo la porta del server della rete: vedi sopra
+        self.radio: Optional[Callable[[], dict]] = None         # (dalla 1.30.0, altri server che trasmettono)
         self.riferisci: Optional[Callable[[dict], None]] = None
         self.aggiunte: Optional[Callable[[], dict]] = None     # impostazioni e icone con cui convertire
         self._n_extra = 0
@@ -76,7 +81,9 @@ class Inoltro:
         ora = time.time()
         with self._cond:
             return {"porta": self.porta, "pacchetti": self.inoltrati,
-                    "letto": sum(1 for t in self._letture.values() if ora - t < 90)}
+                    "letto": sum(1 for t in self._letture.values() if ora - t < 90),
+                    # dalla 1.30.0: gli altri server possono anche far trasmettere alle radio
+                    "trasmette": self.trasmetti is not None and not self.principale}
 
     # ---- per chi legge ----
 
@@ -112,13 +119,20 @@ class Inoltro:
                 self._cond.wait(resta)
             d = {"formato": 1, "versione": VERSIONE, "avvio": self.avvio, "descrizione": self._n_descrizione,
                  "ultimo": self._ultimo, "nodo": self._descrizione, "extra": self._n_extra}
-        if self.trasmetti is not None:
+        if self.principale:
             d["principale"] = True       # chi legge e' il server della rete: converte lui, e puo' trasmettere
             try:
                 d["conversione"] = self.aggiunte() if self.aggiunte is not None else {}
             except Exception:  # noqa
                 log.exception("Conversione nel server: impostazioni non lette")
                 d["conversione"] = {}
+        elif self.trasmetti is not None:
+            # (dalla 1.30.0) un altro server a cui il Raspberry permette di far trasmettere: con che limiti
+            d["trasmette"] = True
+            try:
+                d["radio"] = self.radio() if self.radio is not None else {}
+            except Exception:  # noqa
+                d["radio"] = {}
         return d
 
     def avvia(self) -> None:
@@ -162,10 +176,13 @@ class Inoltro:
                     self._manda(404, {"errore": "qui c'e' solo l'inoltro dei pacchetti"})
 
             def do_POST(self):  # noqa: N802
-                # Solo sulla porta del server della rete (conversione nel server). Su quella degli altri server
-                # non c'e' niente da comandare: risponde 404 come per ogni altro indirizzo.
+                # Solo sulla porta del server della rete (conversione nel server) e, dalla 1.30.0, su quella degli
+                # altri server se il Raspberry permette loro di trasmettere (solo 'trasmetti'). Altrimenti non c'e'
+                # niente da comandare: risponde 404 come per ogni altro indirizzo.
                 percorso = urllib.parse.urlsplit(self.path).path
-                if inoltro.trasmetti is None or percorso not in ("/inoltro/trasmetti", "/inoltro/riferisci"):
+                permessi = (("/inoltro/trasmetti", "/inoltro/riferisci") if inoltro.principale else
+                            ("/inoltro/trasmetti",) if inoltro.trasmetti is not None else ())
+                if percorso not in permessi:
                     self.close_connection = True
                     self._manda(404, {"errore": "qui c'e' solo l'inoltro dei pacchetti"})
                     return
@@ -306,8 +323,9 @@ def _classe_remota():
         """Sul server: la radio e' quella di un gateway che inoltra (collegamento = inoltro:http://127.0.0.1:PORTA,
         la porta del suo tunnel). I pacchetti arrivano come dalla radio vera e li gestisce la stessa libreria.
         Verso la radio non si manda niente, a meno che il gateway abbia affidato la conversione a questo server
-        (dalla 1.27.0, 'principale'): allora i pacchetti TAK da trasmettere si chiedono a lui, che li trasmette
-        con la sua radio, sul canale della squadra e nei suoi limiti."""
+        (dalla 1.27.0, 'principale') o, dalla 1.30.0, permetta di trasmettere anche ai server in ascolto
+        ('trasmette'): allora i pacchetti TAK da trasmettere si chiedono a lui, che li trasmette con la sua radio,
+        sul canale della squadra e nei suoi limiti."""
 
         SILENZIO_MAX_S = 150.0     # il tunnel o il gateway non rispondono: collegamento perso, si riprova
 
@@ -317,6 +335,8 @@ def _classe_remota():
             d = self._leggi("/inoltro/descrizione.json?attesa=20", 35)
             nodo = d.get("nodo") if isinstance(d, dict) else None
             self.principale = isinstance(d, dict) and d.get("principale") is True
+            self.trasmette = not self.principale and isinstance(d, dict) and d.get("trasmette") is True
+            self.radio_gateway = d.get("radio") if self.trasmette and isinstance(d.get("radio"), dict) else {}
             self.extra = d.get("conversione") if self.principale and isinstance(d.get("conversione"), dict) else None
             self.su_extra: Optional[Callable[[dict], None]] = None
             self._n_extra = d.get("extra") if isinstance(d, dict) and isinstance(d.get("extra"), int) else -1
@@ -366,7 +386,7 @@ def _classe_remota():
 
         def sendData(self, data, destinationId=None, portNum=None, **altro):  # noqa: N802,N803 (nomi della libreria)
             """Il pacchetto TAK da trasmettere lo trasmette il gateway: porta, canale e salti li decide lui."""
-            if not self.principale:
+            if not (self.principale or self.trasmette):
                 return None            # solo ascolto: verso la radio non si manda niente
             if portNum != PORTA_ATAK_V2 or not isinstance(data, (bytes, bytearray)):
                 raise ValueError("al gateway si chiedono solo pacchetti TAK")
