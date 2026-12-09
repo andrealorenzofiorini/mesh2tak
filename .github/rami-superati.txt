@@ -1,0 +1,3 @@
+# Rami il cui lavoro è entrato in main per un'altra strada (vedi .github/workflows/rami.yml).
+# Una riga per ramo: il nome, uno spazio, il suo ultimo commit (intero). Il ramo si toglie solo se è ancora lì.
+prove/1.16 d4332ec26fca1ca29dd04bd4c3cafdec06a6cbac

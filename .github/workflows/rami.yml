@@ -1,0 +1,52 @@
+name: Rami già entrati in main
+
+# I rami: pochi e corti (9/12/2026). Un ramo serve a un lavoro non finito; quando il lavoro è in main il ramo non
+# serve più, e se resta fa credere che ci sia qualcosa in sospeso. Vale anche per i rami di prova prove/..., che
+# servono solo a far girare le prove prima di pubblicare: li toglie questo, a ogni arrivo in main.
+#
+# Toglie un ramo quando:
+#  - tutto quello che ha è già in main (il suo ultimo commit è nella storia di main) e quel commit ha più di dodici
+#    ore: un ramo appena aperto, ancora senza lavoro suo, non si tocca;
+#  - oppure è scritto in .github/rami-superati.txt con il suo ultimo commit: il suo lavoro è entrato in main per
+#    un'altra strada (riscritto, o portato un commit alla volta) e Git da solo non può saperlo. Se nel frattempo il
+#    ramo è andato avanti, il commit non è più quello e il ramo resta.
+# main non si tocca mai. Un ramo tolto per sbaglio si riapre spingendolo di nuovo: i commit non si perdono.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  togli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Toglie i rami il cui lavoro è già in main
+        run: |
+          set -u
+          git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          adesso=$(date +%s)
+          tolti=0
+          for ramo in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | sed 's|^origin/||'); do
+            case "$ramo" in main|HEAD|origin) continue ;; esac
+            punta=$(git rev-parse "origin/$ramo")
+            perche=""
+            if git merge-base --is-ancestor "$punta" origin/main; then
+              eta=$(( adesso - $(git log -1 --format=%ct "$punta") ))
+              if [ "$eta" -gt 43200 ]; then perche="tutto in main"; else echo "resta $ramo: in main, ma di meno di dodici ore fa"; fi
+            elif grep -v '^#' .github/rami-superati.txt 2>/dev/null | grep -qxF "$ramo $punta"; then
+              perche="superato (rami-superati.txt)"
+            else
+              echo "resta $ramo: ha $(git rev-list --count "origin/main..$punta") commit che in main non ci sono"
+            fi
+            if [ -n "$perche" ]; then
+              if git push -q origin --delete "$ramo"; then echo "tolto $ramo: $perche"; tolti=$(( tolti + 1 ))
+              else echo "::warning::non sono riuscito a togliere $ramo"; fi
+            fi
+          done
+          echo "Rami tolti: $tolti"
