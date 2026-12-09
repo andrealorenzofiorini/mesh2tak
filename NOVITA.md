@@ -3,6 +3,12 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.30.1
+
+- Gateway che trasmette per due server: lo stesso oggetto arrivato dai due nello stesso istante non va più in aria due volte (il controllo del doppione è ora nello stesso passaggio della trasmissione, anche per quello che arriva dal TAK Server del gateway).
+- Il tempo radio di tutto quello che il gateway trasmette non supera mai il 10% di legge: agli altri server va il tempo radio impostato, ma solo fin dove resta spazio (con il 3% di serie: 3% e 3%; con l'8%: 8% e 2%; con il 10% gli altri ascoltano soltanto, e il registro lo dice). Vale anche per il tetto del server che converte.
+- Va aggiornato il gateway; i server no.
+
 ## 1.30.0
 
 - **Un gateway nei due sensi per due server insieme.** Per un passaggio da un server all'altro: il gateway lavora come sempre per il suo server, manda la copia dei pacchetti all'altro (`--inoltro`) e, con `--inoltro-trasmette=si`, permette anche all'altro di far trasmettere alle radio quello che arriva dal suo TAK Server. Sul Raspberry: `sudo bash installa-ponte-meshtastic.sh --inoltro-trasmette=si` (`=no` lo spegne; di serie è spento).

@@ -370,10 +370,19 @@ def main(argv=None) -> int:
     elif cfg.inoltro_reti:
         try:
             inoltro = Inoltro(cfg.inoltro_porta)
-            if cfg.inoltro_trasmette:
-                # dalla 1.30.0: anche gli altri server possono far trasmettere alle radio (tetto di tempo a parte)
+            altri_trasmettono = cfg.inoltro_trasmette
+            if altri_trasmettono and ponte.quota_degli_altri() < 0.1:
+                # (dalla 1.30.1) il gateway usa gia' tutto il 10% di legge: per gli altri non resta tempo radio
+                altri_trasmettono = False
+                log.warning("Inoltro: 'trasmette = si', ma con tempo_radio_percento = %g non resta tempo radio per "
+                            "gli altri server (in tutto al massimo il 10%%): ascoltano soltanto",
+                            cfg.tempo_radio_percento)
+            if altri_trasmettono:
+                # dalla 1.30.0: anche gli altri server possono far trasmettere alle radio (tetto di tempo a parte;
+                # dalla 1.30.1 il tetto e' quello che dice quota_degli_altri, e lo sa anche chi trasmette)
                 inoltro.trasmetti = lambda filo: ponte.trasmetti_per_il_server(filo, ascolto=True)
-                inoltro.radio = lambda: {"invio": cfg.invio_radio, "tempo_radio_percento": cfg.tempo_radio_percento}
+                inoltro.radio = lambda: {"invio": cfg.invio_radio,
+                                         "tempo_radio_percento": round(ponte.quota_degli_altri(), 2)}
             inoltro.avvia()
             for rete in cfg.inoltro_reti:
                 t = AccessoEsterno(cfg, cfg.inoltro_porta, rete=rete, inoltro=True)
@@ -381,8 +390,9 @@ def main(argv=None) -> int:
                 tunnel_inoltro.append(t)
             ponte.inoltro = inoltro
             log.info("Inoltro: una copia dei pacchetti ricevuti dalla radio va anche a %s (%s)", ", ".join(cfg.inoltro_reti),
-                     "possono anche far trasmettere alle radio pacchetti TAK, dentro il loro tetto di tempo radio"
-                     if cfg.inoltro_trasmette else "solo ascolto: da li' non si comanda ne' il gateway ne' la radio")
+                     f"possono anche far trasmettere alle radio pacchetti TAK, dentro il loro tetto di tempo radio "
+                     f"({ponte.quota_degli_altri():g}%)"
+                     if altri_trasmettono else "solo ascolto: da li' non si comanda ne' il gateway ne' la radio")
         except Exception as e:  # noqa
             log.error("Inoltro verso altri server non avviato (%s): il gateway lavora lo stesso", e)
             # (dalla 1.25.0) niente a meta': quello che era gia' partito si ferma, e lo stato dice "nessun inoltro"

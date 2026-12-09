@@ -161,3 +161,146 @@ def test_senza_permesso_l_altro_server_resta_in_ascolto(due_server, pki, tmp_pat
         registri = [ferma(gateway), ferma(convertitore)]
     assert "Traceback" not in registri[0] and "Traceback" not in registri[1], registri
     assert "-> radio" not in registri[0]
+
+
+# ---- dalla 1.30.1: tetto di legge sul tempo radio, e il doppione controllato insieme alla trasmissione ----
+
+def ponte_con_radio(sdk, **opzioni):   # noqa: F811
+    from test_ponte_logica import IfaceFinta, TakFinto
+    cfg = m.Config(tak_host="takserver.prova", inoltro_reti=("https://altro.invalid",), inoltro_trasmette=True,
+                   **opzioni)
+    p = m.Ponte(cfg, TakFinto(), sdk)
+    p.ATTESA_VERSO_RADIO = (0.0, 0.0)
+    p.SPAZIO_TRA_INVII_S = 0.0
+    p.collega(IfaceFinta())
+    return p
+
+
+def test_il_tempo_radio_di_tutti_non_supera_il_dieci_per_cento():
+    def quote(t, trasmette=True, reti=("https://altro.invalid",)):
+        p = m.Ponte(m.Config(tak_host="x", tempo_radio_percento=t, inoltro_trasmette=trasmette, inoltro_reti=reti),
+                    tak=None, sdk=None)
+        return p.quota_degli_altri(), p.quota_del_server()
+    assert quote(3) == (3, 6)                       # di serie: 3% il gateway, 3% gli altri (o 6% il server che converte)
+    assert quote(5) == (5, 5)
+    assert quote(8) == (2, 8)                       # il lavoro di sempre non cede niente: agli altri quello che resta
+    assert quote(10) == (0, 10)
+    assert quote(3, trasmette=False) == (0, 6) and quote(3, reti=()) == (0, 6)
+    assert quote(8, trasmette=False) == (0, 10)     # (era 16%: il doppio senza tetto)
+    for t in (0.5, 1, 3, 4, 5, 6.5, 8, 9.95, 10):
+        altri, server = quote(t)
+        assert altri + t <= 10 + 1e-9 and altri + server <= 10 + 1e-9 and server >= t and 0 <= altri <= t
+
+
+def descrizione(porta):
+    """La descrizione che il gateway da' a chi legge la copia ({} finche' la porta non risponde)."""
+    try:
+        codice, d = chiedi(porta, "/inoltro/descrizione.json")
+    except OSError:
+        return {}
+    return d if codice == 200 and isinstance(d, dict) else {}
+
+
+def test_agli_altri_server_il_gateway_dice_la_loro_parte(due_server, pki, tmp_path):
+    """Con il gateway all'8% agli altri restano 2: il convertitore lo sa e si regola."""
+    a, b = due_server
+    nodo = a.nodo(0xABCD0002)
+    porta_inoltro = porta_libera()
+    (tmp_path / "gw").mkdir()
+    conf = scrivi_config(tmp_path / "gw" / "c.ini", pki, a.porta_tak, nodo, tmp_path / "gw",
+                         accesso_esterno__nome="casa", accesso_esterno__rete="https://127.0.0.1:9",
+                         accesso_esterno__chiave=chiave_ssh(tmp_path / "gw"), radio__tempo_radio_percento=8,
+                         inoltro__reti="https://altro.invalid", inoltro__porta=porta_inoltro, inoltro__trasmette="si")
+    gateway = avvia(conf, 0.1)
+    try:
+        assert aspetta(lambda: descrizione(porta_inoltro).get("trasmette"), 40)
+        assert descrizione(porta_inoltro)["radio"] == {"invio": True, "tempo_radio_percento": 2}
+    finally:
+        registro = ferma(gateway)
+    assert "tetto di tempo radio (2%)" in registro
+
+
+def test_con_il_dieci_per_cento_gli_altri_ascoltano_soltanto(due_server, pki, tmp_path):
+    a, b = due_server
+    nodo = a.nodo(0xABCD0003)
+    porta_inoltro = porta_libera()
+    (tmp_path / "gw").mkdir()
+    conf = scrivi_config(tmp_path / "gw" / "c.ini", pki, a.porta_tak, nodo, tmp_path / "gw",
+                         accesso_esterno__nome="casa", accesso_esterno__rete="https://127.0.0.1:9",
+                         accesso_esterno__chiave=chiave_ssh(tmp_path / "gw"), radio__tempo_radio_percento=10,
+                         inoltro__reti="https://altro.invalid", inoltro__porta=porta_inoltro, inoltro__trasmette="si")
+    gateway = avvia(conf, 0.1)
+    try:
+        assert aspetta(lambda: descrizione(porta_inoltro).get("nodo"), 40)
+        assert "trasmette" not in descrizione(porta_inoltro)
+        assert chiedi(porta_inoltro, "/inoltro/trasmetti", {"filo": base64.b64encode(b"x" * 20).decode()})[0] == 404
+    finally:
+        registro = ferma(gateway)
+    assert "non resta tempo radio per gli altri server" in registro and "solo ascolto" in registro
+
+
+def test_lo_stesso_oggetto_nello_stesso_istante_va_in_aria_una_volta(sdk):   # noqa: F811
+    """1.30.0: il doppione si guardava prima di prendere il lucchetto della trasmissione, e l'oggetto in uscita dalla
+    coda del gateway non era ne' in coda ne' tra i trasmessi. Qui la radio e' lenta apposta."""
+    import threading
+    p = ponte_con_radio(sdk)
+    pkt, filo = sdk.da_xml(cot_fresco("geochat_simple"))
+    impronta = sdk.impronta(pkt)
+    dentro, via = threading.Event(), threading.Event()
+    vera = p.iface.sendData
+
+    def lenta(*a, **k):
+        dentro.set()
+        via.wait(5)
+        return vera(*a, **k)
+    p.iface.sendData = lenta
+    # 1) il gateway sta trasmettendo il suo (uscito dalla coda), e l'altro server chiede lo stesso
+    v = m.VoceRadio(priorita=1, categoria="chat", uid="x", descrizione="chat", filo=filo, impronta=impronta,
+                    creata=time.time(), pronta=0, scadenza=time.time() + 60)
+    esiti = {}
+    suo = threading.Thread(target=lambda: esiti.__setitem__("suo", p._trasmetti(v)))
+    suo.start()
+    assert dentro.wait(5)
+    altro = threading.Thread(target=lambda: esiti.__setitem__("altro", p.trasmetti_per_il_server(filo, ascolto=True)))
+    altro.start()
+    time.sleep(0.3)                      # l'altro e' fermo al lucchetto (prima era gia' passato dal controllo)
+    via.set()
+    suo.join(5)
+    altro.join(5)
+    assert esiti["suo"] == "trasmesso" and esiti["altro"] == (200, {"esito": "gia' trasmesso", "aria_s": 0})
+    assert len(p.iface.trasmessi) == 1 and p.contatori["radio_doppioni_scartati"] == 1
+    # 2) al contrario: l'altro server sta trasmettendo, e il gateway tira fuori dalla coda lo stesso oggetto
+    pkt2, filo2 = sdk.da_xml(cot_fresco("drawing_circle"))
+    v2 = m.VoceRadio(priorita=2, categoria="oggetto", uid="y", descrizione="cerchio", filo=filo2,
+                     impronta=sdk.impronta(pkt2), creata=time.time(), pronta=0, scadenza=time.time() + 60)
+    dentro.clear()
+    via.clear()
+    altro = threading.Thread(target=lambda: esiti.__setitem__("altro2", p.trasmetti_per_il_server(filo2, ascolto=True)))
+    altro.start()
+    assert dentro.wait(5)
+    p.coda_radio.metti(v2)
+    credito = p._credito_radio
+    suo = threading.Thread(target=lambda: p._forse_trasmetti(time.time()))
+    suo.start()
+    time.sleep(0.3)
+    via.set()
+    altro.join(5)
+    suo.join(5)
+    assert esiti["altro2"][1]["esito"] == "trasmesso"
+    assert len(p.iface.trasmessi) == 2 and len(p.coda_radio) == 0 and p.contatori["radio_doppioni_scartati"] == 2
+    assert p._credito_radio >= credito               # il doppione non consuma tempo radio
+    # 3) due richieste uguali insieme (due altri server): una sola in aria
+    pkt3, filo3 = sdk.da_xml(cot_fresco("pli_basic"))
+    dentro.clear()
+    via.clear()
+    risposte = []
+    fili = [threading.Thread(target=lambda: risposte.append(p.trasmetti_per_il_server(filo3, ascolto=True)))
+            for _ in range(2)]
+    for f in fili:
+        f.start()
+    assert dentro.wait(5)
+    time.sleep(0.3)
+    via.set()
+    for f in fili:
+        f.join(5)
+    assert sorted(r[1]["esito"] for r in risposte) == ["gia' trasmesso", "trasmesso"] and len(p.iface.trasmessi) == 3

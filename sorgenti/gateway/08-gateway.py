@@ -861,13 +861,18 @@ class Ponte:
         if v is None:
             return
         durata = tempo_in_aria(len(v.filo), self.preset)
-        if not self._trasmetti(v):
+        esito = self._trasmetti(v)
+        if not esito:
             self.coda_radio.rimetti(v)
             self._ultima_trasmissione = ora  # riprova piu' tardi, senza insistere
             return
+        if esito == "doppione":
+            # (dalla 1.30.1) uscito dalla coda proprio mentre un altro server lo faceva trasmettere: gia' in aria
+            self.contatori["radio_doppioni_scartati"] += 1
+            log.info("Non ritrasmesso alle radio: %s (appena trasmesso per un altro server)", v.descrizione)
+            return
         self._credito_radio -= durata
         self._ultima_trasmissione = ora
-        self._trasmessi.aggiungi(v.impronta)
         self.contatori["radio_trasmessi"] += 1
         log.info("-> radio: %s (%d byte, %.1f s in aria)", v.descrizione, len(v.filo), durata)
 
@@ -875,6 +880,22 @@ class Ponte:
 
     LIMITE_DAL_SERVER = 2.0           # il Raspberry rifiuta oltre il doppio del tempo radio impostato
     LIMITE_DAGLI_ALTRI = 1.0          # (dalla 1.30.0) gli altri server, tutti insieme: il tempo radio impostato
+    TEMPO_RADIO_DI_LEGGE = 10.0       # (dalla 1.30.1) per cento: la somma di tutto quello che trasmette il gateway
+
+    def quota_degli_altri(self) -> float:
+        """Per cento di tempo radio per gli altri server, tutti insieme (0: non trasmettono). Il tempo radio
+        impostato, ma mai tanto da superare con quello del gateway il 10% di legge: con il 3% di serie sono 3 e 3,
+        con l'8% sono 8 e 2. Il lavoro di sempre del gateway non cede niente."""
+        if not (self.cfg.inoltro_trasmette and self.cfg.inoltro_reti):
+            return 0.0
+        t = self.cfg.tempo_radio_percento
+        return max(0.0, min(self.LIMITE_DAGLI_ALTRI * t, self.TEMPO_RADIO_DI_LEGGE - t))
+
+    def quota_del_server(self) -> float:
+        """Per cento di tempo radio per il server della rete quando converte lui: il doppio di quello impostato (lui
+        si tiene sotto da solo, il di piu' e' per gli allarmi), ma con gli altri server mai oltre il 10% di legge."""
+        t = self.cfg.tempo_radio_percento
+        return max(t, min(self.LIMITE_DAL_SERVER * t, self.TEMPO_RADIO_DI_LEGGE - self.quota_degli_altri()))
 
     def trasmetti_per_il_server(self, filo: bytes, ascolto: bool = False) -> Tuple[int, dict]:
         """Un pacchetto TAK che il convertitore del server chiede di trasmettere alle radio. Qui si decide tutto
@@ -899,18 +920,19 @@ class Ponte:
                 impronta = self.sdk.impronta(self.sdk.decodifica(filo))
             except Exception:  # noqa: non leggibile qui: si trasmette come prima, senza confronto
                 impronta = None
-        if impronta is not None and (impronta in self._trasmessi or impronta in self._sentiti_in_radio
-                                     or self.coda_radio.contiene(impronta)):
-            self.contatori["radio_doppioni_scartati"] += 1
-            return 200, {"esito": "gia' trasmesso", "aria_s": 0}
         durata = tempo_in_aria(len(filo), self.preset)
         with self._lock_invio:
+            # (dalla 1.30.1 dentro il lucchetto: prima, due richieste nello stesso istante passavano tutte e due)
+            if impronta is not None and (impronta in self._trasmessi or impronta in self._sentiti_in_radio
+                                         or self.coda_radio.contiene(impronta)):
+                self.contatori["radio_doppioni_scartati"] += 1
+                return 200, {"esito": "gia' trasmesso", "aria_s": 0}
             ora = time.time()
             if ascolto:
-                quota = self.LIMITE_DAGLI_ALTRI * self.cfg.tempo_radio_percento / 100.0
+                quota = self.quota_degli_altri() / 100.0
                 credito, ricarica = self._credito_ascolto, self._ricarica_ascolto
             else:
-                quota = self.LIMITE_DAL_SERVER * self.cfg.tempo_radio_percento / 100.0
+                quota = self.quota_del_server() / 100.0
                 credito, ricarica = self._credito_server, self._ricarica_server
             if ricarica is None:
                 credito = self.RISERVA_RADIO_S * quota
@@ -955,19 +977,25 @@ class Ponte:
         if hasattr(self.tak, "riferito"):
             self.tak.riferito(d)
 
-    def _trasmetti(self, v: VoceRadio) -> bool:
+    def _trasmetti(self, v: VoceRadio) -> str:
+        """'trasmesso', 'doppione' (dalla 1.30.1: appena trasmesso per un altro server) o '' (non riuscito).
+        Controllo del doppione, trasmissione e ricordo stanno nello stesso lucchetto delle richieste dei server
+        (trasmetti_per_il_server): lo stesso oggetto arrivato da due parti nello stesso istante va in aria una volta."""
         iface = self.iface
         canale = self._canale_invio()
         if iface is None or canale is None:
-            return False
+            return ""
         try:
             with self._lock_invio:
+                if v.impronta in self._trasmessi:
+                    return "doppione"
                 iface.sendData(v.filo, destinationId=BROADCAST, portNum=PORTA_ATAK_V2, wantAck=False,
                                channelIndex=canale, hopLimit=self.hop_limit)
+                self._trasmessi.aggiungi(v.impronta)
         except Exception as e:  # noqa
             log.warning("Trasmissione alla radio non riuscita (%s): riprovo", e)
-            return False
-        return True
+            return ""
+        return "trasmesso"
 
     def _salva_tak(self, num: int, fonte: Fonte, rx: float) -> None:
         with self._lock:
