@@ -447,6 +447,18 @@ esegui boot2 /tmp/pi-run3e3v.log --inoltro-trasmette=forse; U3E3V=$?
 controlla "un valore sbagliato si ferma e non cambia niente" '[ $U3E3V != 0 ] && grep -q "Con --inoltro-trasmette" /tmp/pi-run3e3v.log && grep -qx "trasmette = si" /etc/mesh2tak/mesh2tak.conf'
 esegui boot2 /tmp/pi-run3e3w.log --inoltro-trasmette=no; U3E3W=$?
 controlla "--inoltro-trasmette=no lo spegne" '[ $U3E3W = 0 ] && grep -qx "trasmette = no" /etc/mesh2tak/mesh2tak.conf'
+# dalla 1.31.0 quei server possono avere tutte le funzioni del server principale: spento finche' non lo si chiede
+controlla "di serie gli altri server non hanno tutte le funzioni" 'grep -qx "completo = no" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3x.log --inoltro-completo=si; U3E3X=$?
+controlla "--inoltro-completo=si lo scrive, il resto non cambia" '[ $U3E3X = 0 ] && grep -qx "completo = si" /etc/mesh2tak/mesh2tak.conf && grep -qx "trasmette = no" /etc/mesh2tak/mesh2tak.conf && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf && grep -q "ha tutte le funzioni del server principale" /tmp/pi-run3e3x.log && grep -q "Lascia rientrare" /tmp/pi-run3e3x.log'
+controlla "il gateway parte dicendolo, e apre la pagina per quel server" 'sleep 3; grep -q "ha tutte le funzioni del server principale" "$STUB/servizio.log"'
+esegui boot2 /tmp/pi-run3e3y.log; U3E3Y=$?
+controlla "a un rilancio senza opzioni resta" '[ $U3E3Y = 0 ] && grep -qx "completo = si" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3z.log --inoltro-completo=forse; U3E3Z=$?
+controlla "un valore sbagliato si ferma e non cambia niente" '[ $U3E3Z != 0 ] && grep -q "Con --inoltro-completo" /tmp/pi-run3e3z.log && grep -qx "completo = si" /etc/mesh2tak/mesh2tak.conf'
+esegui boot2 /tmp/pi-run3e3k.log --inoltro-completo=no; U3E3K=$?
+controlla "--inoltro-completo=no lo spegne" '[ $U3E3K = 0 ] && grep -qx "completo = no" /etc/mesh2tak/mesh2tak.conf'
+controlla "e il gateway torna a mandare solo la copia" 'sleep 3; tail -n 40 "$STUB/servizio.log" | grep -q "solo ascolto: da li"'
 esegui boot2 /tmp/pi-run3e4.log --inoltro=http://non-cifrato.lan; U3E4=$?
 controlla "un indirizzo non https viene rifiutato e non cambia niente" '[ $U3E4 != 0 ] && grep -q "Indirizzo non valido per --inoltro" /tmp/pi-run3e4.log && grep -qx "reti = https://rete.altro.lan:8443" /etc/mesh2tak/mesh2tak.conf'
 esegui boot2 /tmp/pi-run3e5.log --inoltro=no; U3E5=$?

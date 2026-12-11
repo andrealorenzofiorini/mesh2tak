@@ -180,13 +180,16 @@ function moduloImpostazioniPonte(a, d) {
            ...campo("Tempo radio massimo per gli invii alle radio (%)", tempo,
                     "la legge permette al massimo il 10%: il resto serve alla squadra"),
            ...campo("Pausa massima del gateway quando si gestisce la radio dal browser (minuti)", pausa));
-  if (typeof imp.inoltro_reti === "string") {
+  // dalla 1.31.0: questo server non e' il principale del gateway (d.secondario). Le cose che riguardano il legame
+  // con il principale (gli altri server, chi converte, il certificato del gateway) da qui non si cambiano.
+  const secondario = !!d.secondario;
+  if (typeof imp.inoltro_reti === "string" && !secondario) {
     f.append(...campo("Manda una copia dei pacchetti della radio anche a (pagina della rete di un altro server)", copia,
                       "es. rete.altrodominio.it; più di uno separati da virgole, al massimo 4. L'altro server ascolta " +
                       "soltanto e non comanda niente: sulla sua pagina la richiesta va approvata con il codice di " +
                       "controllo, che dopo il salvataggio compare sulla scheda di questo gateway."));
   }
-  if (typeof imp.conversione === "string") {
+  if (typeof imp.conversione === "string" && !secondario) {
     f.append(...campo("Chi converte per il TAK Server i dati delle radio", chi,
                       "Con «Il server» il Raspberry non parla più con il TAK Server: manda al server i pacchetti della " +
                       "radio e trasmette alle radio quello che il server gli passa. Sul server serve il certificato " +
@@ -198,7 +201,7 @@ function moduloImpostazioniPonte(a, d) {
     const nuovi = {squadra: squadra.value, validita_min: Number(validita.value), aggiornamento_min: Number(ripeti.value),
                    errore_massimo_m: Number(errore.value), includi_ponte: ponte.i.checked, invio: invio.i.checked,
                    tempo_radio_percento: Number(tempo.value), pausa_massima_min: Number(pausa.value)};
-    if (typeof imp.inoltro_reti === "string") {
+    if (typeof imp.inoltro_reti === "string" && !secondario) {
       const reti = [...new Set(copia.value.split(/[\s,;]+/).map(x => x.trim().replace(/\/+$/, "")).filter(Boolean)
                                 .map(x => "https://" + x.replace(/^https?:\/\//i, "")))];
       if (reti.length > 4 || reti.some(x => !/^https:\/\/[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?$/.test(x))) {
@@ -208,11 +211,13 @@ function moduloImpostazioniPonte(a, d) {
       }
       nuovi.inoltro_reti = reti.join(",");
     }
-    if (typeof imp.conversione === "string") nuovi.conversione = chi.value;
+    if (typeof imp.conversione === "string" && !secondario) nuovi.conversione = chi.value;
     const cambiati = Object.fromEntries(Object.entries(nuovi).filter(([k, v]) => v !== imp[k]));
     // il server e il Raspberry non dicono la stessa cosa (un passaggio rimasto a meta'): la scelta si rimanda comunque
-    if (typeof imp.conversione === "string" && (chi.value === "server") !== !!a.p.conversione) cambiati.conversione = chi.value;
-    if (a.p.conversione_via && chi.value === "gateway") cambiati.conversione = "gateway";
+    if (!secondario) {
+      if (typeof imp.conversione === "string" && (chi.value === "server") !== !!a.p.conversione) cambiati.conversione = chi.value;
+      if (a.p.conversione_via && chi.value === "gateway") cambiati.conversione = "gateway";
+    }
     if (!Object.keys(cambiati).length) { statoRaspberry("Niente da salvare: le impostazioni sono già queste.", "fatto"); return; }
     const passaggio = cambiati.conversione === "server"
       ? "Da adesso i dati delle radio li converte il server: il Raspberry smette di parlare con il TAK Server. "
@@ -311,7 +316,17 @@ function apriRaspberry(p) {
   zonaImpostazioni.append(el("h3", null, "Impostazioni del gateway"), moduloImpostazioniPonte(a, d));
 
   const zonaCertificato = el("div");
-  zonaCertificato.append(el("h3", null, "Certificato del TAK Server"), moduloCertificatoPonte(a, d));
+  if (d.secondario) {
+    // dalla 1.31.0: il gateway lavora anche per questo server, ma il suo server principale e' un altro
+    const dove = String(d.secondario.principale || "").replace(/^https:\/\//, "");
+    zonaCertificato.append(el("h3", null, "Server principale del gateway"),
+                           el("p", "spiegazione", "Questo gateway ha un altro server principale" + (dove ? " (" + dove + ")" : "") +
+                              ": qui ha tutte le funzioni, ma il suo certificato del TAK Server, chi converte i dati " +
+                              "delle radio e l'elenco degli altri server si cambiano dalla pagina di quel server. " +
+                              "Per un comando dato da due server vale l'ultimo arrivato."));
+  } else {
+    zonaCertificato.append(el("h3", null, "Certificato del TAK Server"), moduloCertificatoPonte(a, d));
+  }
 
   const zonaRadio = el("div");
   zonaRadio.append(el("h3", null, "Radio del gateway"),

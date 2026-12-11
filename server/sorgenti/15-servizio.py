@@ -453,6 +453,19 @@ class Servizio:
             vecchia = self._leggi_json(percorso)
             if vecchia and vecchia.get("stato") == "rifiutata":
                 if ora - (vecchia.get("ultima") or 0) < self.RIFIUTO_S:
+                    # (1.31.0) Non rientra da solo, ma si ricorda come chiede di rientrare adesso: un gateway che
+                    # qui era "in ascolto" e sul Raspberry ha avuto tutte le funzioni ('completo') chiede di entrare
+                    # come gateway normale. Con "Lascia rientrare" rientra cosi', non com'era quando e' stato tolto.
+                    ascolto = dati.get("inoltro") is True
+                    conversione = dati.get("conversione") == "server" and not ascolto
+                    if (vecchia.get("ascolto") is True, vecchia.get("conversione") is True) != (ascolto, conversione):
+                        for chiave_tipo, vale in (("ascolto", ascolto), ("conversione", conversione)):
+                            if vale:
+                                vecchia[chiave_tipo] = True
+                            else:
+                                vecchia.pop(chiave_tipo, None)
+                        vecchia["versione"] = versione
+                        self._scrivi_json(percorso, vecchia)
                     perche = ("tolto dalla rete" if vecchia.get("motivo") == "tolto" else "rifiutato")
                     return 403, {"errore": f"questo Raspberry e' stato {perche} sulla pagina della rete",
                                  "controllo": controllo}
@@ -539,7 +552,9 @@ class Servizio:
             av = self.avanzamento(n)
             if av:
                 installazioni[n] = av
-        rifiutate = [dict({k: r.get(k) for k in ("id", "nome", "macchina", "ip", "controllo", "ultima", "da", "motivo")},
+        # (dalla 1.31.0 anche come rientrerebbe: in ascolto, o con la conversione nel server)
+        rifiutate = [dict({k: r.get(k) for k in ("id", "nome", "macchina", "ip", "controllo", "ultima", "da", "motivo",
+                                                 "ascolto", "conversione")},
                           presente=r.get("nome") in ponti, chiave=bool(r.get("chiave")))
                      for r in tutte if r.get("stato") == "rifiutata" and not self.registrato(r.get("id", ""))]
         rifiutate.sort(key=lambda r: -(r.get("ultima") or 0))

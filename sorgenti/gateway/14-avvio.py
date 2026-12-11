@@ -45,6 +45,11 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
         # (dalla 1.25.0 anche quando e' stato chiesto ma non e' partito: la pagina della rete dice perche')
         "inoltro": (dict(inoltro.stato(), errore=None, server=[t.stato() for t in tunnel_inoltro or []])
                     if inoltro is not None else
+                    # (1.31.0) altri server con tutte le funzioni: una porta ciascuno, le stesse notizie
+                    {"porta": ponte.per_altri[0].porta, "pacchetti": max(p.inoltrati for p in ponte.per_altri),
+                     "letto": sum(p.stato()["letto"] for p in ponte.per_altri), "trasmette": True, "completo": True,
+                     "errore": None, "server": [t.stato() for t in tunnel_inoltro or []]}
+                    if ponte.per_altri else
                     {"porta": cfg.inoltro_porta, "pacchetti": 0, "letto": 0, "errore": cfg.inoltro_errore,
                      "server": []} if cfg.inoltro_errore else None),
         "ascolto": cfg.collegamento.startswith("inoltro:"),
@@ -59,12 +64,40 @@ def stato_per_la_rete(cfg: Config, ponte: Ponte, tak: ClienteTAK, gestione: Gest
                          # dalla 1.26.0: la copia verso altri server si accende e si spegne dalla pagina
                          "inoltro_reti": cfg.inoltro_reti_scritte,
                          "inoltro_trasmette": cfg.inoltro_trasmette,       # dalla 1.30.0
+                         "inoltro_completo": cfg.inoltro_completo,         # dalla 1.31.0
                          # dalla 1.27.0: chi converte ("gateway" o "server"), e se si puo' tornare al gateway
                          # (serve il suo certificato del TAK Server, che un gateway nato "server" non ha)
                          "conversione": cfg.conversione,
                          "conversione_gateway": bool(cfg.tak_host) and os.path.isfile(cfg.certificato)
                          and os.path.isfile(cfg.chiave)},
     })
+    return s
+
+
+def stato_per_un_altro_server(stato: dict, cfg: Config, altro: "AltroServer") -> dict:
+    """(1.31.0) Lo stato del gateway come lo legge un altro server con tutte le funzioni. Il gateway e le radio
+    sono gli stessi; cambia quello che riguarda il legame con il server: per lui i pacchetti li converte il suo
+    convertitore (che dice se arriva al suo TAK Server), il tunnel e' il suo, e non c'e' niente da inoltrare.
+    'secondario' dice alla pagina che le cose del server principale da li' non si cambiano."""
+    s = dict(stato)
+    altro.tak.controlla()
+    notizie = altro.notizie()
+    s["conteggi"] = dict(s.get("conteggi") or {},
+                         server_eventi=(notizie.get("contatori") or {}).get("server_eventi", 0))
+    if isinstance(notizie.get("coda_radio"), int):
+        s["coda_radio"] = notizie["coda_radio"]
+    tak, accesso = altro.tak, altro.accesso
+    s["tak"] = {"collegato": tak.collegato.is_set(), "server": tak.server,
+                "dal": round(tak.collegato_dal) if tak.collegato_dal else None, "errore": tak.ultimo_errore}
+    s["conversione"] = {"dove": "server", "errore": None,
+                        "tunnel": bool(accesso is not None and accesso.stato().get("pacchetti")),
+                        "letto": altro.porta.stato()["letto"] > 0, "pacchetti": altro.porta.inoltrati,
+                        "convertitore": notizie or None}
+    s["accesso"] = accesso.stato() if accesso is not None else None
+    s["inoltro"] = None
+    s["secondario"] = {"principale": cfg.accesso_rete.rstrip("/") if cfg.accesso_attivo else ""}
+    s["impostazioni"] = dict(s.get("impostazioni") or {}, inoltro_reti="", inoltro_trasmette=False,
+                             inoltro_completo=False, conversione="server", conversione_gateway=False)
     return s
 
 
@@ -365,8 +398,43 @@ def main(argv=None) -> int:
     # se qualcosa qui non parte, il lavoro di sempre continua.
     inoltro: Optional[Inoltro] = None
     tunnel_inoltro: List[AccessoEsterno] = []
+    altri: List[AltroServer] = []
+    completo = cfg.inoltro_completo and bool(cfg.inoltro_reti)
+    if completo and (gestione is None or not cfg.gestione_porta_pagina):
+        completo = False
+        log.error("Altri server con tutte le funzioni ('completo = si'): serve la pagina del gateway, che non e' "
+                  "partita. Ricevono solo la copia dei pacchetti")
     if cfg.inoltro_errore:
         log.error("Inoltro verso altri server spento: %s. Il gateway lavora lo stesso", cfg.inoltro_errore)
+    elif completo:
+        # dalla 1.31.0: gli altri server hanno tutte le funzioni. Per ognuno una porta dei pacchetti (come quella
+        # del server della rete quando converte lui, ma con il tempo radio degli altri) e la pagina del gateway su
+        # una porta sua; il tunnel le porta la'. I tunnel partono piu' sotto, quando lo stato e' pronto.
+        try:
+            for i, rete in enumerate(cfg.inoltro_reti):
+                porta_pacchetti, _ = cfg.porte_per_un_altro(i)
+                porta = Inoltro(porta_pacchetti)
+                altro = AltroServer(rete, porta)
+                porta.principale = True
+                porta.trasmetti = lambda filo: ponte.trasmetti_per_il_server(filo, ascolto=True)
+                porta.riferisci = altro.riferito
+                porta.aggiunte = lambda: per_il_convertitore(cfg, ponte, per_un_altro=True)
+                porta.avvia()
+                altri.append(altro)
+                ponte.per_altri.append(porta)
+            if ponte.quota_degli_altri() < 0.1:
+                log.warning("Altri server: con tempo_radio_percento = %g non resta tempo radio per loro (in tutto al "
+                            "massimo il 10%%): vedono e comandano, ma verso le radio non trasmettono",
+                            cfg.tempo_radio_percento)
+        except Exception as e:  # noqa
+            log.error("Altri server con tutte le funzioni non avviati (%s): il gateway lavora lo stesso", e)
+            for altro in altri:
+                try:
+                    altro.porta.ferma()
+                except Exception:  # noqa
+                    pass
+            altri, ponte.per_altri = [], []
+            cfg.inoltro_errore = f"non avviato: {e}"
     elif cfg.inoltro_reti:
         try:
             inoltro = Inoltro(cfg.inoltro_porta)
@@ -417,6 +485,21 @@ def main(argv=None) -> int:
     if gestione is not None:
         gestione.fornisci_stato = lambda: stato_per_la_rete(cfg, ponte, tak, gestione, accesso, avviato, sistema,
                                                             inoltro, tunnel_inoltro)
+        for i, altro in enumerate(altri):
+            porta_pacchetti, porta_pagina = cfg.porte_per_un_altro(i)
+            try:
+                gestione.avvia_pagina_per(
+                    porta_pagina, lambda altro=altro: stato_per_un_altro_server(gestione.fornisci_stato(), cfg, altro))
+                altro.accesso = AccessoEsterno(cfg, porta_pagina, rete=altro.rete, porta_pacchetti=porta_pacchetti,
+                                               secondario=True)
+                altro.accesso.avvia()
+                tunnel_inoltro.append(altro.accesso)
+                log.info("Server %s: ha tutte le funzioni del server principale (pagina, comandi, trasmissione alle "
+                         "radio con il tempo radio degli altri server, %g%%). Restano del principale il certificato "
+                         "del TAK Server del gateway, chi converte e l'elenco degli altri server", altro.rete,
+                         ponte.quota_degli_altri())
+            except Exception as e:  # noqa
+                log.error("Server %s non collegato (%s): il gateway lavora lo stesso", altro.rete, e)
 
     def aspetta(secondi: float) -> bool:
         """Attesa prima di riprovare, interrotta da una pausa; True se il ponte si deve fermare."""
@@ -547,6 +630,8 @@ def main(argv=None) -> int:
         inoltro.ferma()
     if ponte.pacchetti is not None:
         ponte.pacchetti.ferma()
+    for porta in ponte.per_altri:
+        porta.ferma()
     if gestione is not None:
         gestione.ferma()
     ponte.ferma_uscite()

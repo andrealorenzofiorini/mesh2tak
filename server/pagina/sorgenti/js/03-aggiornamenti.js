@@ -248,6 +248,9 @@ function disegnaRifiutate(rif) {
     const codice = el("div", "controllo");
     codice.append(el("small", null, "codice di controllo"), el("b", null, r.controllo || "?"));
     li.append(chi, codice);
+    // dalla 1.31.0: come rientra dipende da come il Raspberry chiede di rientrare adesso
+    if (r.ascolto) chi.append(el("p", "da", "Rientra in ascolto: lavora per un altro server, qui manda solo i pacchetti."));
+    else if (r.conversione) chi.append(el("p", "da", "Rientra come gateway di questa rete: i suoi dati li converte questo server."));
     if (r.presente) {
       li.append(el("p", "lavora", "Ora c'è un altro gateway " + r.nome + ": per farlo rientrare togli prima quello."));
     } else {

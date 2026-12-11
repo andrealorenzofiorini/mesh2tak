@@ -3,6 +3,15 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.31.0
+
+- **Un gateway con due server, tutti e due con tutte le funzioni.** Finora un secondo server riceveva la copia dei pacchetti (`--inoltro`) e, dalla 1.30.0, poteva far trasmettere alle radio; ma il gateway e le radio si comandavano solo dal server principale. Ora, se il Raspberry lo permette, anche l'altro server ha tutto: la scheda del gateway con il suo stato, le radio gestite da lontano, la copertura, lo storico, «Gestisci il Raspberry» (riavvii, registro, impostazioni, radio come all'installazione) e gli aggiornamenti. Serve durante un passaggio da un server all'altro.
+- Si accende sul Raspberry, non da un server: `sudo bash installa-ponte-meshtastic.sh --inoltro-completo=si` (`=no` lo spegne; di serie è spento). Comprende la trasmissione alle radio, con il tempo radio degli altri server.
+- Per l'altro server il gateway diventa un gateway normale i cui dati converte il server. Se lì era già «in ascolto»: sulla pagina della sua rete va tolto e poi, tra quelli tolti, «Lascia rientrare» (rientra come chiede adesso, non più in ascolto).
+- Restano del solo server principale le cose che riguardano il legame con lui: il certificato del TAK Server del gateway, chi converte e l'elenco degli altri server. Dalla pagina dell'altro server non compaiono, e il Raspberry le rifiuta.
+- Per uno stesso comando dato dai due server vale l'ultimo arrivato; per gli aggiornamenti la versione più nuova chiesta da uno dei due, mai una più vecchia.
+- Vanno aggiornati il gateway e il server che riceve tutte le funzioni. Il server principale può restare com'è.
+
 ## 1.30.2
 
 - **Il server che converte: il convertitore parte anche dentro lo stack.** Le sue librerie le installa l'amministratore e le usa un servizio senza privilegi. Nello stack, installate dal pulsante del certificato, nascevano leggibili solo dall'amministratore: il convertitore non partiva ("Permission denied") e il gateway restava "non risponde". Ora i permessi li decide questo programma, non chi lo lancia, e a ogni preparazione (aggiornamento, certificato, approvazione di un gateway) rimette a posto anche le librerie già installate così.

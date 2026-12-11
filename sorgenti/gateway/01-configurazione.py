@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-VERSIONE = "1.30.2"
+VERSIONE = "1.31.0"
 CONFIG_PREDEFINITA = "/etc/mesh2tak/mesh2tak.conf"
 
 log = logging.getLogger("mesh2tak")
@@ -159,11 +159,23 @@ class Config:
     # (sempre e solo pacchetti TAK, sul canale della squadra, dentro un tetto di tempo radio deciso qui). Spento di
     # serie: serve quando un gateway deve lavorare nei due sensi per due server, per esempio durante un passaggio.
     inoltro_trasmette: bool = False
+    # dalla 1.31.0: i server di 'reti' hanno tutte le funzioni del server principale, non solo la copia dei pacchetti.
+    # Il gateway gli apre anche la sua pagina (stato, radio da lontano, copertura, registro), prende i loro comandi
+    # ("Gestisci il Raspberry", aggiornamenti) e trasmette per loro. Restano del solo server principale le cose che
+    # riguardano il legame con lui: il certificato del TAK Server del gateway, chi converte, l'elenco degli altri
+    # server. Spento di serie: lo decide chi ha in mano il Raspberry, non un server. Comprende 'trasmette'.
+    inoltro_completo: bool = False
     # dalla 1.27.0: dove si convertono i pacchetti della radio per il TAK Server. "gateway": qui, come sempre.
     # "server": il Raspberry manda i pacchetti al server della rete (quello di [accesso_esterno]) e trasmette alle
     # radio quello che il server gli passa; al TAK Server parla solo il server, e qui non serve il certificato TAK.
     conversione: str = "gateway"
     pacchetti_porta: int = 9448                # solo sul Raspberry (127.0.0.1): ci arriva il tunnel del server
+
+    def porte_per_un_altro(self, i: int) -> Tuple[int, int]:
+        """(1.31.0) Le due porte, solo sul Raspberry, per l'i-esimo server di 'reti' quando ha tutte le funzioni:
+        quella dei suoi pacchetti e quella della pagina del gateway come la vede lui. Con le porte di serie:
+        9449 e 9450, poi 9451 e 9452..."""
+        return self.inoltro_porta + 2 + 2 * i, self.inoltro_porta + 3 + 2 * i
     conversione_errore: str = ""               # chiesta "server" ma manca qualcosa: lo dice la pagina
 
 def _booleano(testo: str) -> bool:
@@ -242,6 +254,7 @@ def carica_config(percorso: str) -> Config:
                                          if x.strip())),
         inoltro_porta=leggi("inoltro", "porta", int, predefinito=base.inoltro_porta),
         inoltro_trasmette=leggi("inoltro", "trasmette", bool, predefinito=base.inoltro_trasmette),
+        inoltro_completo=leggi("inoltro", "completo", bool, predefinito=base.inoltro_completo),
         conversione=conversione,
         pacchetti_porta=leggi("tak", "porta_pacchetti", int, predefinito=base.pacchetti_porta),
     )
@@ -267,6 +280,7 @@ def carica_config(percorso: str) -> Config:
         cfg.gestione_nodo_pagina = ""
         cfg.inoltro_reti = ()
         cfg.inoltro_trasmette = False
+        cfg.inoltro_completo = False
         cfg.conversione = "gateway"            # (un convertitore converte lui: non puo' chiederlo a un altro)
     elif tipo_colleg not in ("tcp", "serial"):
         raise ErroreConfig("collegamento deve iniziare con 'tcp:' o 'serial:'")
@@ -341,6 +355,8 @@ def carica_config(percorso: str) -> Config:
             errore = "porta in [inoltro] non valida"
         if errore:
             cfg.inoltro_reti, cfg.inoltro_errore = (), errore
+    if cfg.inoltro_completo and cfg.inoltro_reti:
+        cfg.inoltro_trasmette = True       # (1.31.0) un server con tutte le funzioni trasmette anche
     return cfg
 
 

@@ -108,6 +108,7 @@ class Gestione:
         self.ultimo_tentativo_app = 0.0
         self._app: List[Tuple[socket.socket, socket.socket]] = []   # (app, nodo) collegate adesso
         self._server: Optional[_ServerPagina] = None
+        self._server_altri: List[_ServerPagina] = []     # (1.31.0) la stessa pagina per gli altri server
         self._ascolto_app: Optional[socket.socket] = None
         self._fermo = threading.Event()
 
@@ -123,7 +124,7 @@ class Gestione:
             threading.Thread(target=self._accetta_app, name="gestione-app", daemon=True).start()
         threading.Thread(target=self._sorveglia, name="gestione-pausa", daemon=True).start()
 
-    def _avvia_pagina(self) -> None:
+    def _server_pagina(self, indirizzo: str, porta: int) -> _ServerPagina:
         gestione = self
 
         class Gestore(http.server.BaseHTTPRequestHandler):
@@ -139,14 +140,28 @@ class Gestione:
 
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(self.cfg.gestione_certificato, self.cfg.gestione_chiave)
-        self._server = _ServerPagina((self.cfg.gestione_indirizzo, self.cfg.gestione_porta_pagina), Gestore, ctx)
+        return _ServerPagina((indirizzo, porta), Gestore, ctx)
+
+    def _avvia_pagina(self) -> None:
+        self._server = self._server_pagina(self.cfg.gestione_indirizzo, self.cfg.gestione_porta_pagina)
         threading.Thread(target=self._server.serve_forever, name="gestione-pagina", daemon=True).start()
+
+    def avvia_pagina_per(self, porta: int, fornisci_stato: Callable[[], dict]) -> None:
+        """(1.31.0) La stessa pagina su un'altra porta, solo sul Raspberry (127.0.0.1): ci arriva il tunnel di un
+        altro server con tutte le funzioni. Cambia solo lo stato: quel server legge come stanno le cose per lui
+        (il suo convertitore, il suo tunnel), non per il server principale."""
+        server = self._server_pagina("127.0.0.1", porta)
+        server.fornisci_stato = fornisci_stato
+        self._server_altri.append(server)
+        threading.Thread(target=server.serve_forever, name=f"gestione-pagina-{porta}", daemon=True).start()
 
     def ferma(self) -> None:
         self._fermo.set()
-        if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
+        for server in [self._server] + self._server_altri:
+            if server is not None:
+                server.shutdown()
+                server.server_close()
+        self._server_altri = []
         if self._ascolto_app is not None:
             try:
                 self._ascolto_app.close()
@@ -444,7 +459,9 @@ class Gestione:
 
     def _stato(self, h) -> None:
         try:
-            dati = self.fornisci_stato() if self.fornisci_stato is not None else {}
+            # (1.31.0) sulla porta di un altro server: lo stato come lo vede lui
+            fornisci = getattr(h.server, "fornisci_stato", None) or self.fornisci_stato
+            dati = fornisci() if fornisci is not None else {}
         except Exception:  # noqa
             log.exception("Stato del gateway per la pagina della rete non disponibile")
             dati = {"errore": "stato non disponibile"}

@@ -315,8 +315,14 @@ function fattiRaspberry(dl, d, p) {
   if (c && c.scade && d.conversione && d.conversione.dove === "server") {
     // dalla 1.29.0: con la conversione nel server al TAK Server parla il certificato dei convertitori (avvisato a
     // parte); questo resta sul Raspberry e serve solo per tornare a convertire qui
-    fatto(dl, "Certificato TAK di scorta", (c.scade <= d.ora ? "scaduto il " : "valido fino al ") + giorno(c.scade) +
-          ": adesso converte il server, serve solo per tornare a convertire sul Raspberry");
+    if (d.secondario) {
+      // dalla 1.31.0: e' il certificato con cui il gateway parla con il TAK Server del suo server principale
+      fatto(dl, "Certificato TAK del gateway", (c.scade <= d.ora ? "scaduto il " : "valido fino al ") + giorno(c.scade) +
+            ": è quello per il suo server principale, qui non serve");
+    } else {
+      fatto(dl, "Certificato TAK di scorta", (c.scade <= d.ora ? "scaduto il " : "valido fino al ") + giorno(c.scade) +
+            ": adesso converte il server, serve solo per tornare a convertire sul Raspberry");
+    }
   } else if (c && c.scade) {
     const giorni = Math.floor((c.scade - d.ora) / 86400);
     if (c.scade <= d.ora) fatto(dl, "Certificato TAK", "scaduto il " + giorno(c.scade) + ": il TAK Server non lo accetta", "guasto");
@@ -426,12 +432,21 @@ function disegnaPonte(p) {
       x.richiesta === "server_da_preparare" ? "quel server non riceve richieste: l'indirizzo è giusto?" : "non collegato";
     capo.append(el("p", "spiega", "Manda una copia dei pacchetti anche a: " + d.inoltro.server.map((x) =>
       String(x.rete || "").replace(/^https:\/\//, "") + " (" + aChePunto(x) + ")").join(", ") + "." +
-      (d.inoltro.trasmette ? " Anche quei server possono far trasmettere alle radio, nel loro tetto di tempo radio." : "")));
+      (d.inoltro.completo ? " Quei server hanno tutte le funzioni: comandano il gateway e le radio come questo, e " +
+                            "trasmettono alle radio nel loro tetto di tempo radio. Per uno stesso comando vale l'ultimo arrivato."
+       : d.inoltro.trasmette ? " Anche quei server possono far trasmettere alle radio, nel loro tetto di tempo radio." : "")));
   }
   // dalla 1.27.0: chi converte per il TAK Server i dati delle radio, il Raspberry (come sempre) o questo server.
   // Il registro del server (p.conversione) e il Raspberry (d.conversione) devono dire la stessa cosa: se no, lo si dice.
   const nelServer = !!(d && d.conversione && d.conversione.dove === "server");
-  if (d && nelServer && p.conversione) {
+  if (d && nelServer && p.conversione && d.secondario) {
+    // dalla 1.31.0: il server principale del gateway e' un altro; qui ha comunque tutte le funzioni
+    const dove = String(d.secondario.principale || "").replace(/^https:\/\//, "");
+    capo.append(el("p", "spiega", "Questo gateway ha un altro server principale" + (dove ? " (" + dove + ")" : "") +
+      ". Qui ha tutte le funzioni: i dati delle radio li converte questo server per il suo TAK Server, e il gateway " +
+      "trasmette alle radio quello che questo server gli passa, nel tetto di tempo radio degli altri server. " +
+      "Per uno stesso comando dato dai due server vale l'ultimo arrivato."));
+  } else if (d && nelServer && p.conversione) {
     capo.append(el("p", "spiega", "I dati delle radio li converte il server: il Raspberry gli manda i pacchetti e " +
       "trasmette alle radio quello che il server gli passa." +
       (p.conversione_via ? " È stato chiesto al Raspberry di tornare a convertire da solo: finché non lo fa, continua il server." : "")));

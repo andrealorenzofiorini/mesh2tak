@@ -199,6 +199,56 @@ def leggi_registrazione() -> Optional[dict]:
     return reg if isinstance(reg, dict) else None
 
 
+def registrazioni_degli_altri() -> List[Tuple[str, dict]]:
+    """(1.31.0) Le registrazioni del gateway sugli altri server con tutte le funzioni ('[inoltro] completo = si' sul
+    Raspberry): (pagina della rete, registrazione). Anche i loro comandi e le loro richieste di aggiornamento
+    valgono. Un server che ha il gateway solo in ascolto non comanda niente, e uno che non risponde si salta."""
+    cfg = configurazione()
+    if not si(cfg, "inoltro", "completo"):
+        return []
+    principale = cfg.get("accesso_esterno", "rete", fallback="").strip().rstrip("/")
+    chiave = cfg.get("accesso_esterno", "chiave", fallback="/etc/mesh2tak/accesso/chiave").strip()
+    try:
+        with open(chiave + ".pub", encoding="ascii") as f:
+            impronta = impronta_chiave(f.read())
+    except (OSError, UnicodeDecodeError, Errore):
+        return []
+    reti = [x.strip().rstrip("/") for x in cfg.get("inoltro", "reti", fallback="").replace(";", ",").split(",")]
+    trovate = []
+    for rete in list(dict.fromkeys(r for r in reti if r))[:4]:
+        if not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?$", rete) or rete == principale:
+            continue
+        try:
+            reg = json.loads(scarica(f"{rete}/accesso/{impronta}.json", 65536).decode("utf-8"))
+        except (Errore, ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(reg, dict) and reg.get("inoltro") is not True:
+            trovate.append((rete, reg))
+    return trovate
+
+
+# (1.31.0) Quello che da un altro server non si cambia, e il valore che quel server vede (e puo' rimandare uguale)
+DEL_SERVER_PRINCIPALE = {"inoltro_reti": "", "conversione": "server"}
+SOLO_DAL_PRINCIPALE = "si cambia solo dalla pagina del server principale di questo gateway"
+
+
+def per_un_altro_server(a: dict) -> Optional[Tuple[str, str]]:
+    """(1.31.0) Un comando arrivato da un altro server con tutte le funzioni. Restano del server principale le cose
+    che riguardano il legame con lui: il certificato del TAK Server del gateway, chi converte, gli altri server.
+    Toglie da 'valori' quelle rimandate uguali; un esito, se il comando finisce qui."""
+    if a["azione"] == "certificato":
+        raise Errore("il certificato del TAK Server di questo gateway " + SOLO_DAL_PRINCIPALE)
+    if a["azione"] != "impostazioni":
+        return None
+    valori = dict(a["valori"])
+    for chiave, visto in DEL_SERVER_PRINCIPALE.items():
+        if chiave in valori and valori.pop(chiave) != visto:
+            raise Errore(("chi converte i pacchetti " if chiave == "conversione" else
+                          "l'elenco degli altri server ") + SOLO_DAL_PRINCIPALE)
+    a["valori"] = valori
+    return None if valori else ("fatto", "niente da cambiare: le impostazioni erano gia' queste")
+
+
 def richiesta_aggiornamento(reg: Optional[dict]) -> Optional[Tuple[str, float, bool]]:
     """(versione chiesta, quando, radio da reimpostare) dalla registrazione del ponte; None se non c'e' niente."""
     r = reg.get("aggiorna") if isinstance(reg, dict) else None
@@ -444,8 +494,9 @@ def acceso_alle() -> Optional[float]:
         return None
 
 
-def esegui_azioni(reg: dict) -> bool:
-    """Fa i comandi nuovi, uno alla volta; il riavvio del Raspberry per ultimo. True se il Raspberry si riavvia."""
+def esegui_azioni(reg: dict, altro: str = "") -> bool:
+    """Fa i comandi nuovi, uno alla volta; il riavvio del Raspberry per ultimo. True se il Raspberry si riavvia.
+    'altro' (1.31.0): la registrazione e' quella di un altro server con tutte le funzioni, non del principale."""
     ora = time.time()
     riavvii = []
     for a in azioni_nuove(reg):
@@ -462,9 +513,10 @@ def esegui_azioni(reg: dict) -> bool:
             riavvii.append(a)
             continue
         segna_azione(a, "in_corso", IN_CORSO[a["azione"]])
-        registra(f"=== comando dalla pagina: {a['azione']} ({a['id']})")
+        registra(f"=== comando dalla pagina{' di ' + altro if altro else ''}: {a['azione']} ({a['id']})")
         try:
-            esito, messaggio = FUNZIONI[a["azione"]](a, reg)
+            finito = per_un_altro_server(a) if altro else None
+            esito, messaggio = finito if finito is not None else FUNZIONI[a["azione"]](a, reg)
         except Errore as e:
             esito, messaggio = "errore", str(e)
         except Exception as e:  # noqa
@@ -847,7 +899,14 @@ def principale() -> int:
     reg = leggi_registrazione()
     if reg is not None and esegui_azioni(reg):
         return 0                               # il Raspberry si riavvia: il resto al prossimo giro
-    r = richiesta_aggiornamento(reg)
+    # (1.31.0) gli altri server con tutte le funzioni: i loro comandi, e la versione piu' nuova che uno chiede
+    richieste = [richiesta_aggiornamento(reg)]
+    for rete, reg_altro in registrazioni_degli_altri():
+        if esegui_azioni(reg_altro, altro=rete):
+            return 0
+        richieste.append(richiesta_aggiornamento(reg_altro))
+    richieste = [x for x in richieste if x]
+    r = max(richieste, key=lambda x: numeri(x[0])) if richieste else None
     if not r or not installata:
         return 0
     versione, chiesto, reimposta = r

@@ -56,8 +56,12 @@ class AccessoEsterno:
                                 r"[A-Za-z0-9+/]+={0,3}$")
 
     def __init__(self, cfg: Config, porta_locale: int, rete: str = "", inoltro: bool = False,
-                 porta_pacchetti: int = 0):
+                 porta_pacchetti: int = 0, secondario: bool = False):
         self.cfg = cfg
+        # dalla 1.31.0, un altro server con tutte le funzioni ('[inoltro] completo'): per lui il gateway e' un
+        # gateway normale i cui pacchetti converte il server. Il tunnel gli porta la pagina del gateway (su una
+        # porta sua, con lo stato come lo vede lui) e i pacchetti; il TAK Server del gateway resta quello di prima.
+        self.secondario = secondario and not inoltro
         self.porta_locale = porta_locale
         # dalla 1.27.0, conversione nel server: lo stesso tunnel porta al server della rete anche i pacchetti
         # (un'altra porta sul server, 'pacchetti' nella registrazione). 0: converte il gateway, come sempre.
@@ -65,8 +69,9 @@ class AccessoEsterno:
         self.con_pacchetti: Optional[bool] = None    # il tunnel aperto porta anche i pacchetti
         # dalla 1.23.0, inoltro: un altro server, a cui il tunnel porta solo la copia dei pacchetti (mai la pagina)
         self.inoltro = inoltro
-        self.rete = (rete if inoltro else cfg.accesso_rete).rstrip("/")
-        self.etichetta = f"Inoltro verso {self.rete}" if inoltro else "Accesso da internet"
+        self.rete = (rete if inoltro or self.secondario else cfg.accesso_rete).rstrip("/")
+        self.etichetta = (f"Inoltro verso {self.rete}" if inoltro else
+                          f"Server {self.rete}" if self.secondario else "Accesso da internet")
         with open(cfg.accesso_chiave + ".pub", encoding="utf-8") as f:
             self.chiave_pubblica = f.read().strip()
         self.impronta = impronta_chiave(self.chiave_pubblica)
@@ -74,21 +79,23 @@ class AccessoEsterno:
         self.url_registrazione = f"{self.rete}/accesso/{self.impronta}.json"
         self.macchina = (re.sub(r"[^A-Za-z0-9._-]", "-", socket.gethostname() or "")[:63].strip(".-")
                          or "raspberry")
-        self.known_hosts = os.path.join(cfg.accesso_cartella_stato, "server-rete.known_hosts" if not inoltro else
-                                        f"server-inoltro-{hashlib.sha256(self.rete.encode()).hexdigest()[:12]}.known_hosts")
+        self.known_hosts = os.path.join(
+            cfg.accesso_cartella_stato, "server-rete.known_hosts" if not (inoltro or self.secondario) else
+            f"server-inoltro-{hashlib.sha256(self.rete.encode()).hexdigest()[:12]}.known_hosts")
         self.ssh = shutil.which("ssh") or "/usr/bin/ssh"
         self.contesto_https = ssl.create_default_context()
         self._lock = threading.Lock()
         self._fermo = threading.Event()
         self._proc: Optional[subprocess.Popen] = None
-        self._thread = threading.Thread(target=self._ciclo, name="inoltro-tunnel" if inoltro else "accesso-esterno",
-                                        daemon=True)
+        self._thread = threading.Thread(target=self._ciclo, daemon=True,
+                                        name="inoltro-tunnel" if inoltro or self.secondario else "accesso-esterno")
         self.collegato = False
         self.dal: Optional[float] = None
         self.indirizzo: Optional[str] = None
         self.messaggio = "in avvio"
         self.richiesta: Optional[str] = None    # esito dell'ultima richiesta alla pagina della rete
         self._ultimo_messaggio = ""
+        self._senza_convertitore = False
 
     def avvia(self) -> None:
         self._thread.start()
@@ -356,9 +363,19 @@ class AccessoEsterno:
                 attesa = self.ATTESA_RIFIUTO_S
                 self._segna(False, ("su questo server il gateway c'e' gia' come gateway normale, non in ascolto: "
                                     "va tolto e approvato di nuovo" if self.inoltro else
+                                    "su questo server il gateway e' registrato solo in ascolto: sulla pagina di "
+                                    "quella rete va tolto e poi, tra quelli tolti, 'Lascia rientrare' (codice di "
+                                    f"controllo {self.controllo})" if self.secondario else
                                     "su questo server il gateway e' registrato solo in ascolto: va tolto e approvato "
                                     "di nuovo") + f". Riprovo tra {attesa / 60:.0f} minuti", logging.WARNING)
                 continue
+            if self.secondario and not reg.get("pacchetti") and not self._senza_convertitore:
+                # Per un server in piu' i pacchetti li puo' convertire solo lui (al TAK Server del gateway parla gia'
+                # il gateway, o il server principale): senza, vede il gateway ma non le radio.
+                self._senza_convertitore = True
+                log.warning("%s: questo server non converte i pacchetti del gateway (serve mesh2tak 1.27.0 o "
+                            "successiva sul server, e il suo certificato per i convertitori): da li' il gateway si "
+                            "comanda, ma le radio non compaiono sul suo TAK Server", self.etichetta)
             inizio_attesa = 0.0
             prossima_richiesta = 0.0     # se un giorno sparisce (ponte tolto) si richiede subito
             self.richiesta = None

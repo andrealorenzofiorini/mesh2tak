@@ -260,16 +260,47 @@ class GatewayInPausa(ConnectionError):
         self.nota = nota
 
 
-def per_il_convertitore(cfg: Config, ponte: "Ponte") -> dict:
+def per_il_convertitore(cfg: Config, ponte: "Ponte", per_un_altro: bool = False) -> dict:
     """Sul Raspberry, con la conversione nel server: come convertire. Le impostazioni restano qui (si cambiano dalla
-    pagina della rete come sempre) e il convertitore del server le legge insieme ai pacchetti."""
+    pagina della rete come sempre) e il convertitore del server le legge insieme ai pacchetti.
+    'per_un_altro' (1.31.0): per il convertitore di un altro server con tutte le funzioni. Le stesse impostazioni,
+    ma il tempo radio e' quello degli altri server, che il gateway fa comunque rispettare."""
     icone = ponte.icone.documento() if getattr(ponte, "icone", None) is not None else None
+    invio, tempo = cfg.invio_radio, cfg.tempo_radio_percento
+    if per_un_altro:
+        tempo = round(ponte.quota_degli_altri(), 2)
+        invio, tempo = invio and tempo >= 0.1, max(tempo, 0.1)
     return {"impostazioni": {"squadra": cfg.squadra, "validita_min": cfg.validita_min,
                              "aggiornamento_min": cfg.aggiornamento_min, "errore_massimo_m": cfg.errore_massimo_m,
-                             "includi_ponte": cfg.includi_ponte, "invio": cfg.invio_radio,
-                             "tempo_radio_percento": cfg.tempo_radio_percento, "icona_ponte": cfg.icona_ponte,
+                             "includi_ponte": cfg.includi_ponte, "invio": invio,
+                             "tempo_radio_percento": tempo, "icona_ponte": cfg.icona_ponte,
                              "geoide_m": cfg.geoide_m, "fuso_orario": cfg.fuso_orario},
             "icone": icone, "pausa": ponte.nota_ponte if ponte.iface is None else None}
+
+
+class AltroServer:
+    """(1.31.0) Un server di '[inoltro] reti' con tutte le funzioni ('completo = si'). Per lui il gateway e' un
+    gateway normale i cui pacchetti converte il server: ha la sua porta dei pacchetti (da cui puo' anche far
+    trasmettere, con il tempo radio degli altri server), la pagina del gateway su una porta sua e un tunnel che
+    le porta la'. Qui sta quello che il suo convertitore dice di se', che vale solo per lui."""
+
+    def __init__(self, rete: str, porta: "Inoltro"):
+        self.rete = rete
+        self.porta = porta
+        self.tak = TakNelServer()
+        self.convertitore: dict = {}
+        self.accesso: Optional["AccessoEsterno"] = None
+        self._lock = threading.Lock()
+
+    def riferito(self, d: dict) -> None:
+        notizie = Ponte.notizie_del_convertitore(d)
+        with self._lock:
+            self.convertitore = notizie
+        self.tak.riferito(d)
+
+    def notizie(self) -> dict:
+        with self._lock:
+            return dict(self.convertitore)
 
 
 def applica_dal_gateway(cfg: Config, ponte: "Ponte", extra) -> None:

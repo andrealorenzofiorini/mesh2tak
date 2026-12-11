@@ -37,6 +37,12 @@
 #           quello che arriva dal loro TAK Server: il gateway lavora nei due sensi per tutti. Solo pacchetti TAK,
 #           sul canale della squadra, con un tetto di tempo radio per loro deciso qui; lo stesso messaggio
 #           arrivato da piu' server va in aria una volta. --inoltro-trasmette=no lo spegne (com'e' di serie)
+#  Opzione: --inoltro-completo=si  (dalla 1.31.0) i server di --inoltro hanno tutte le funzioni del server
+#           principale: la scheda del gateway con lo stato, le radio gestite da lontano, "Gestisci il Raspberry",
+#           gli aggiornamenti, e trasmettono alle radio (comprende --inoltro-trasmette=si). Restano del solo server
+#           principale il certificato del TAK Server del gateway, chi converte e l'elenco degli altri server.
+#           Su un server dove il gateway e' gia' "in ascolto": sulla sua pagina va tolto e poi lasciato rientrare.
+#           --inoltro-completo=no lo spegne (com'e' di serie)
 #  Chi converte per il TAK Server. Dalla 1.28.0 un gateway NUOVO manda i pacchetti della radio al server della
 #           rete, che li converte e parla lui con il TAK Server, e trasmette alle radio quello che il server gli
 #           passa (--conversione=server, dalla 1.27.0). Il certificato del TAK Server qui non serve: un gateway nuovo
@@ -177,6 +183,7 @@ scrivi_se_cambia() {  # $1 = file, contenuto da stdin; esito 0 se il file e' cam
 # ---------------------------------------------------------------- argomenti
 PACCHETTO=""; SCHEDA="${MESH2TAK_SCHEDA:-}"; RIMUOVI=0; AGGIORNA_MESHTASTICD=0; CHIEDI_CANALE=0; CHIEDI_ACCESSO=0; NOME_ACCESSO_DATO=""; INOLTRO_DATO=""; WIFI_GATEWAY_DATO=""
 TRASMETTE_DATO="${MESH2TAK_INOLTRO_TRASMETTE:-}"
+COMPLETO_DATO="${MESH2TAK_INOLTRO_COMPLETO:-}"
 CONVERSIONE_DATO="${MESH2TAK_CONVERSIONE:-}"
 CANALE_PUBBLICO_DATO=""; SOLO_RADIO=0; PRESET_DATO="${MESH2TAK_PRESET:-}"
 while [ $# -gt 0 ]; do
@@ -190,6 +197,7 @@ while [ $# -gt 0 ]; do
     --accesso-esterno) CHIEDI_ACCESSO=1 ;;
     --inoltro=*) INOLTRO_DATO="${1#--inoltro=}"; INOLTRO_DATO="${INOLTRO_DATO:-no}" ;;
     --inoltro-trasmette=*) TRASMETTE_DATO="${1#--inoltro-trasmette=}" ;;
+    --inoltro-completo=*) COMPLETO_DATO="${1#--inoltro-completo=}" ;;
     --conversione=*) CONVERSIONE_DATO="${1#--conversione=}" ;;
     --wifi-gateway=si|--wifi-gateway=no) WIFI_GATEWAY_DATO="${1#--wifi-gateway=}" ;;
     --accesso-esterno=*) CHIEDI_ACCESSO=1; NOME_ACCESSO_DATO="${1#--accesso-esterno=}" ;;
@@ -220,6 +228,10 @@ esac
 case "$TRASMETTE_DATO" in
   ""|si|no) ;;
   *) fallisci "Con --inoltro-trasmette si sceglie 'si' (anche i server di --inoltro trasmettono alle radio) o 'no'." ;;
+esac
+case "$COMPLETO_DATO" in
+  ""|si|no) ;;
+  *) fallisci "Con --inoltro-completo si sceglie 'si' (i server di --inoltro hanno tutte le funzioni) o 'no'." ;;
 esac
 command -v apt-get >/dev/null || fallisci "Questo installatore e' per Raspberry Pi OS (Debian)."
 
@@ -352,6 +364,7 @@ SECONDARIO=""; SECONDARIO_DATO=0; NOMI_NUOVI=0       # SECONDARIO*: fino alla 1.
 ACCESSO_NOME=""; ACCESSO_RETE=""
 INOLTRO_RETI=""                                       # dalla 1.23.0: altri server a cui va una copia dei pacchetti
 INOLTRO_TRASMETTE="no"                                # dalla 1.30.0: quei server possono anche trasmettere (si/no)
+INOLTRO_COMPLETO="no"                                 # dalla 1.31.0: quei server hanno tutte le funzioni (si/no)
 WIFI_GATEWAY="si"                                     # dalla 1.24.0: senza rete apre un suo Wi-Fi per scegliere la rete
 CONVERSIONE="gateway"                                 # dalla 1.27.0: chi converte per il TAK Server (gateway o server)
 # dalla 1.13.0: RADIO_PREPARATA=1 dopo che la radio e' stata preparata tutta una volta; RADIO_DA_FARE = parti da
@@ -406,6 +419,7 @@ salva_stato() {
     printf 'PRESET_RETE=%q\n' "$PRESET_RETE"
     printf 'INOLTRO_RETI=%q\n' "$INOLTRO_RETI"
     printf 'INOLTRO_TRASMETTE=%q\n' "$INOLTRO_TRASMETTE"
+    printf 'INOLTRO_COMPLETO=%q\n' "$INOLTRO_COMPLETO"
     printf 'WIFI_GATEWAY=%q\n' "$WIFI_GATEWAY"
     printf 'CONVERSIONE=%q\n' "$CONVERSIONE"
   } > "$STATO"
@@ -485,6 +499,20 @@ if [ -n "$TRASMETTE_DATO" ] && [ "$TRASMETTE_DATO" != "$INOLTRO_TRASMETTE" ]; th
 fi
 if [ "$TRASMETTE_DATO" = si ] && [ -z "$INOLTRO_RETI" ]; then
   avviso "--inoltro-trasmette=si: non c'e' nessun altro server in --inoltro. La scelta resta per quando ci sara'."
+fi
+# Dalla 1.31.0 gli altri server possono avere tutte le funzioni: come sopra, vale quello che c'e' nella
+# configurazione, e un'opzione data adesso vale sopra tutto.
+if [ -z "$COMPLETO_DATO" ] && [ -f "$CONF" ]; then
+  NEL_FILE=$(sed -n 's/^[[:space:]]*completo[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$CONF" | head -n1)
+  case "$NEL_FILE" in
+    si|no) if [ "$NEL_FILE" != "$INOLTRO_COMPLETO" ]; then INOLTRO_COMPLETO="$NEL_FILE"; CAMBIO_STATO=1; fi ;;
+  esac
+fi
+if [ -n "$COMPLETO_DATO" ] && [ "$COMPLETO_DATO" != "$INOLTRO_COMPLETO" ]; then
+  INOLTRO_COMPLETO="$COMPLETO_DATO"; CAMBIO_STATO=1
+fi
+if [ "$COMPLETO_DATO" = si ] && [ -z "$INOLTRO_RETI" ]; then
+  avviso "--inoltro-completo=si: non c'e' nessun altro server in --inoltro. La scelta resta per quando ci sara'."
 fi
 # Dalla 1.27.0 chi converte si sceglie anche dalla pagina della rete, che scrive 'conversione' nella configurazione:
 # se li' c'e', vale quella (un aggiornamento non riporta indietro la scelta fatta dalla pagina).
@@ -1339,8 +1367,17 @@ reti = $INOLTRO_RETI
 # (solo pacchetti TAK, sul canale della squadra, al massimo il tempo radio impostato in [radio], tutti insieme).
 # Si cambia con:  sudo bash installa-ponte-meshtastic.sh --inoltro-trasmette=si   (=no lo spegne)
 trasmette = $INOLTRO_TRASMETTE
+# Dalla 1.31.0: si = quei server hanno tutte le funzioni del server principale (la scheda del gateway, le radio
+# gestite da lontano, "Gestisci il Raspberry", gli aggiornamenti) e trasmettono alle radio, anche con 'trasmette = no'.
+# Restano del solo server principale il certificato del TAK Server del gateway, chi converte e questo elenco.
+# Si cambia con:  sudo bash installa-ponte-meshtastic.sh --inoltro-completo=si   (=no lo spegne)
+completo = $INOLTRO_COMPLETO
 EOF
-    if [ "$INOLTRO_TRASMETTE" = si ]; then
+    if [ "$INOLTRO_COMPLETO" = si ]; then
+      ok "$INOLTRO_RETI ha tutte le funzioni del server principale: pagina, comandi, trasmissione alle radio"
+      echo "    Su quel server il gateway va approvato sulla pagina della rete. Se c'era gia' \"in ascolto\":"
+      echo "    su quella pagina va tolto e poi, tra quelli tolti, \"Lascia rientrare\"."
+    elif [ "$INOLTRO_TRASMETTE" = si ]; then
       ok "anche $INOLTRO_RETI puo' far trasmettere alle radio (solo pacchetti TAK, con un tetto di tempo radio suo)"
     fi
   fi

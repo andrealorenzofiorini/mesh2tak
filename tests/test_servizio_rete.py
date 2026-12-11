@@ -516,3 +516,34 @@ def test_passo_dei_lavori_tiene_gli_ultimi_esiti(sv, passo):
     rete.cmd_lavora(None)
     assert len(esiti()) == 30 and f"{34:016x}" in esiti() and f"{0:016x}" not in esiti()
     assert len(sv.lavori()) == 8                              # alla pagina bastano gli ultimi
+
+
+def test_chi_e_stato_tolto_rientra_come_chiede_adesso(sv):
+    """1.31.0: un gateway che qui era "in ascolto", sul Raspberry riceve tutte le funzioni ('completo') e chiede di
+    entrare come gateway normale. Tolto dalla pagina non rientra da solo, ma con "Lascia rientrare" rientra come
+    chiede adesso, non com'era quando e' stato tolto."""
+    assert sv.nuova_richiesta(domanda(1, inoltro=True), "203.0.113.5")[0] == 202
+    assert richiesta_salvata(1)["ascolto"] is True
+    assert sv.azione("/api/rifiuta", {"id": impronta(1)}, "amministratore")[0] == 200
+    ultima = richiesta_salvata(1)["ultima"]
+    # chiede ancora in ascolto: non cambia niente
+    assert sv.nuova_richiesta(domanda(1, inoltro=True), "203.0.113.5")[0] == 403
+    assert richiesta_salvata(1)["ascolto"] is True and "conversione" not in richiesta_salvata(1)
+    # ora chiede di entrare come gateway normale, con la conversione nel server
+    codice, r = sv.nuova_richiesta(domanda(1, conversione="server", versione="1.31.0"), "203.0.113.5")
+    assert codice == 403 and "rifiutato" in r["errore"], "da solo non rientra comunque"
+    salvata = richiesta_salvata(1)
+    assert salvata["conversione"] is True and "ascolto" not in salvata and salvata["versione"] == "1.31.0"
+    assert salvata["stato"] == "rifiutata" and salvata["ultima"] == ultima, "il rifiuto non si allunga"
+    [x] = sv.stato("a")["rifiutate"]
+    assert x["conversione"] is True and not x["ascolto"]
+    codice, r = sv.azione("/api/riammetti", {"id": impronta(1)}, "amministratore")
+    assert codice == 202, r
+    [lavoro] = lavori()
+    assert lavoro["azione"] == "aggiungi" and lavoro.get("conversione") is True and not lavoro.get("ascolto")
+    # e al contrario: uno normale che ora chiede solo di essere ascoltato
+    assert sv.nuova_richiesta(domanda(2, "sede"), "203.0.113.6")[0] == 202
+    assert sv.azione("/api/rifiuta", {"id": impronta(2)}, "amministratore")[0] == 200
+    assert sv.nuova_richiesta(domanda(2, "sede", inoltro=True), "203.0.113.6")[0] == 403
+    assert richiesta_salvata(2)["ascolto"] is True and "conversione" not in richiesta_salvata(2)
+

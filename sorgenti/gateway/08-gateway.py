@@ -32,6 +32,8 @@ class Ponte:
         self.inoltro: Optional["Inoltro"] = None   # dalla 1.23.0: copia dei pacchetti per altri server (main)
         # dalla 1.27.0: i pacchetti per il server della rete, quando converte lui ('conversione = server')
         self.pacchetti: Optional["Inoltro"] = None
+        # dalla 1.31.0: una porta di pacchetti per ogni altro server con tutte le funzioni ('[inoltro] completo')
+        self.per_altri: List["Inoltro"] = []
         self.convertitore: dict = {}               # quello che il convertitore del server dice di se'
         # (sul server, convertitore di un gateway in ascolto, dalla 1.30.0) il gateway gli permette di trasmettere
         self.ascolto_trasmette = False
@@ -98,7 +100,7 @@ class Ponte:
                     log.exception("Inoltro verso altri server: pacchetto non copiato (lo dico una volta sola)")
 
     def _inoltri(self) -> List["Inoltro"]:
-        return [i for i in (self.inoltro, self.pacchetti) if i is not None]
+        return [i for i in (self.inoltro, self.pacchetti) if i is not None] + list(self.per_altri)
 
     def su_perdita(self, interface=None):
         if interface is self.iface:
@@ -964,16 +966,22 @@ class Ponte:
                  "da un altro server" if ascolto else "dal convertitore del server", len(filo), durata)
         return 200, {"esito": "trasmesso", "aria_s": round(durata, 2)}
 
-    def riferito_dal_server(self, d: dict) -> None:
-        """Le notizie del convertitore (versione, contatori): le mostra la pagina della rete."""
+    @staticmethod
+    def notizie_del_convertitore(d: dict) -> dict:
+        """Quello che un convertitore dice di se', ripulito: versione, contatori, coda verso le radio."""
         contatori = d.get("contatori") if isinstance(d.get("contatori"), dict) else {}
         puliti = {pulisci(str(k), 40): int(v) for k, v in list(contatori.items())[:60]
                   if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 53}
         coda = d.get("coda_radio")
+        return {"versione": pulisci(str(d.get("versione") or ""), 20), "visto": round(time.time()),
+                "contatori": puliti,
+                "coda_radio": coda if isinstance(coda, int) and 0 <= coda < 100000 else None}
+
+    def riferito_dal_server(self, d: dict) -> None:
+        """Le notizie del convertitore (versione, contatori): le mostra la pagina della rete."""
+        notizie = self.notizie_del_convertitore(d)
         with self._lock:
-            self.convertitore = {"versione": pulisci(str(d.get("versione") or ""), 20), "visto": round(time.time()),
-                                 "contatori": puliti,
-                                 "coda_radio": coda if isinstance(coda, int) and 0 <= coda < 100000 else None}
+            self.convertitore = notizie
         if hasattr(self.tak, "riferito"):
             self.tak.riferito(d)
 
@@ -1130,8 +1138,10 @@ class Ponte:
         """Icone arrivate dalla pagina della rete: le radio che cambiano icona si rimandano al prossimo giro di
         manutenzione (pochi secondi), senza aspettare i 2 minuti della ripetizione."""
         stato, risposta, cambiate = self.icone.imposta(corpo)
-        if stato == 200 and self.pacchetti is not None:
-            self.pacchetti.rinfresca()        # (conversione nel server) il convertitore rilegge le icone
+        if stato == 200:
+            for porta in [self.pacchetti] + list(self.per_altri):
+                if porta is not None:
+                    porta.rinfresca()         # (conversione nel server) il convertitore rilegge le icone
         if cambiate:
             with self._lock:
                 for st in self.stato.values():
