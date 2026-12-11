@@ -108,6 +108,11 @@ class ImpostazioniStack:
         pagina mostra i nomi delle icone."""
         return P(self.piattaforma["icone"]) if self.piattaforma.get("icone") else ""
 
+    def tema(self) -> str:
+        """Dalla 1.32.0: i colori dello stack per le pagine dei suoi moduli, se li pubblica (marca/tema.json nella
+        sua cartella). Con quelli la pagina della rete ha lo stesso aspetto della console e del login."""
+        return P(self.piattaforma["radice"] + "/marca/tema.json")
+
     def url(self, nome: Optional[str] = None) -> str:
         return f"https://{self.host(nome)}/"
 

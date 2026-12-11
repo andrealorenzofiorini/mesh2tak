@@ -9,6 +9,7 @@ import base64
 import http.server
 import json
 import os
+import shutil
 import ssl
 import struct
 import subprocess
@@ -180,6 +181,158 @@ def test_installa_dentro_lo_stack(stack):
     assert f"https://{OSPITE}/" in email[0]["testo"]
     assert stack.esiste(rete.AVVISI_PROVATI)
     assert "dietro al login dello stack takit" in uscita
+
+
+# ---- 1.32.0: l'aspetto dello stack sulla pagina della rete ----
+
+COLORI = {"formato": 1, "predefinito": "scuro",
+          "scuro": {"fondo": "#101418", "carta": "#1a2026", "bordo": "#2b333c", "testo": "#f0f2f4", "tenue": "#a3aebb",
+                    "accento": "#ff7a1a", "bene": "#3ecf8e", "avviso": "#ffc02e", "male": "#ff6b5e"},
+          "chiaro": {"fondo": "#eef2f7", "carta": "#ffffff", "bordo": "#d5deea", "testo": "#101826", "tenue": "#5d6b80",
+                     "accento": "#b4500b", "bene": "#0b8a5a", "avviso": "#9a6500", "male": "#c8372d"}}
+TEMA = dict(COLORI, carattere='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', dimensione=15, raggio=12,
+            icona="icone/rete.svg")
+FIGURA = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52"><rect x="1" y="1" width="50" height="50" rx="12" '
+          'fill="#101418" stroke="#ff7a1a"/><path d="M14 26h24" stroke="#ff7a1a"/></svg>\n')
+
+
+def scrivi_tema(stack, tema, figura=FIGURA):
+    cartella = stack.radice / STACK.lstrip("/") / "marca"
+    (cartella / "icone").mkdir(parents=True, exist_ok=True)
+    (cartella / "tema.json").write_text(tema if isinstance(tema, str) else json.dumps(tema))
+    if figura is None:
+        (cartella / "icone" / "rete.svg").unlink(missing_ok=True)
+    else:
+        (cartella / "icone" / "rete.svg").write_text(figura)
+
+
+def pagina_scritta(stack, nome="index.html"):
+    return (stack.radice / rete.SITO_DIR.lstrip("/") / nome).read_text()
+
+
+def test_senza_l_aspetto_dello_stack_la_pagina_resta_la_sua(stack):
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    pagina = pagina_scritta(stack)
+    testa = pagina.split("</head>")[0]
+    assert "tema-ospite" not in testa and rete.SEGNAPOSTO_TEMA not in pagina
+    assert pagina.startswith('<!doctype html>\n<html lang="it">\n') and "<html lang=\"it\" data-ospite>" not in pagina
+    assert "@media (prefers-color-scheme: dark)" in pagina and 'id="cambia-tema" hidden' in pagina
+    assert pagina_scritta(stack, "icona.svg") == rete.risorsa("icona.svg", rete.ICONA_B64).decode()
+
+
+def test_con_l_aspetto_dello_stack_la_pagina_lo_prende(stack):
+    scrivi_tema(stack, TEMA)
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    assert "non si puo' usare" not in uscita
+    pagina = pagina_scritta(stack)
+    testa = pagina.split("</head>")[0]
+    # la forma delle pagine dello stack (titolo, riquadri, pulsanti): il foglio di stile la da' con data-ospite
+    assert pagina.startswith('<!doctype html>\n<html lang="it" data-ospite>\n')
+    assert "html[data-ospite] h1 {" in testa
+    assert '<style id="tema-ospite" data-predefinito="scuro" data-altro="chiaro">' in testa
+    # dopo il foglio di stile della pagina, cosi' vale sopra i suoi colori chiari e scuri
+    assert testa.index('id="tema-ospite"') > testa.index("@media (prefers-color-scheme: dark)")
+    assert testa.index('id="tema-ospite"') > testa.index("html[data-ospite] h1 {")
+    carattere = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'
+    assert (f":root{{--testo:{carattere};--titoli:{carattere};--corpo:15px;--raggio:12px;--neve:#101418;--carta:#1a2026;"
+            "--granito:#f0f2f4;--ardesia:#a3aebb;--nebbia:#2b333c;--lago:#ff7a1a;") in testa
+    assert 'html[data-tema="chiaro"]{--neve:#eef2f7;' in testa and 'html[data-tema="scuro"]{--neve:#101418;' in testa
+    assert "color-scheme:dark}" in testa and "color-scheme:light}" in testa
+    assert 'localStorage.getItem("rete-tema")' in testa, "la scelta fatta si applica prima che la pagina si disegni"
+    assert rete.SEGNAPOSTO_TEMA not in pagina
+    # la figura della pagina e' quella dello stack: nella scheda del browser e accanto al titolo
+    assert pagina_scritta(stack, "icona.svg") == FIGURA
+    assert '<img class="icona-ospite" src="icona.svg" alt="">' in pagina
+    # tolto il file, al prossimo giro la pagina torna com'era
+    (stack.radice / STACK.lstrip("/") / "marca" / "tema.json").unlink()
+    assert stack.installa()[0] == 0
+    assert "tema-ospite" not in pagina_scritta(stack).split("</head>")[0] and "data-ospite>" not in pagina_scritta(stack)
+    assert pagina_scritta(stack, "icona.svg") == rete.risorsa("icona.svg", rete.ICONA_B64).decode()
+
+
+def test_solo_i_colori_e_una_serie_sola(stack):
+    scrivi_tema(stack, {k: v for k, v in COLORI.items() if k != "chiaro"})
+    assert stack.installa()[0] == 0
+    testa = pagina_scritta(stack).split("</head>")[0]
+    assert 'data-predefinito="scuro" data-altro=""' in testa and "localStorage" not in testa
+    assert 'html[data-tema="chiaro"]' not in testa and ":root{--neve:#101418;" in testa
+    # senza figura dello stack resta quella della pagina
+    assert pagina_scritta(stack, "icona.svg") == rete.risorsa("icona.svg", rete.ICONA_B64).decode()
+
+
+@pytest.mark.parametrize("tema, figura, motivo", [
+    ("{non e' json", FIGURA, "non si puo' usare"),
+    (dict(TEMA, formato=2), FIGURA, "formato 1"),
+    (dict(TEMA, predefinito="blu"), FIGURA, "predefinito"),
+    ({k: v for k, v in TEMA.items() if k != "scuro"}, FIGURA, "predefinito"),
+    (dict(TEMA, scuro=dict(TEMA["scuro"], accento="red")), FIGURA, "il colore 'accento'"),
+    (dict(TEMA, scuro=dict(TEMA["scuro"], accento="#fff")), FIGURA, "il colore 'accento'"),
+    (dict(TEMA, chiaro=dict(TEMA["chiaro"], fondo="#ffffff;}</style><script>alert(1)</script>")), FIGURA,
+     "il colore 'fondo'"),
+    (dict(TEMA, chiaro={k: v for k, v in TEMA["chiaro"].items() if k != "male"}), FIGURA, "il colore 'male'"),
+    (dict(TEMA, chiaro="chiaro"), FIGURA, "non e' un elenco di colori"),
+    (json.dumps(TEMA) + " " * 20000, FIGURA, "troppo grande"),
+    (dict(TEMA, carattere="Arial;}</style><script>alert(1)</script>"), FIGURA, "'carattere'"),
+    (dict(TEMA, carattere="url(https://altrove.example/f.woff)"), FIGURA, "'carattere'"),
+    (dict(TEMA, carattere='Arial, "Segoe UI'), FIGURA, "'carattere'"),
+    (dict(TEMA, carattere=12), FIGURA, "'carattere'"),
+    (dict(TEMA, dimensione=50), FIGURA, "'dimensione'"),
+    (dict(TEMA, dimensione="15"), FIGURA, "'dimensione'"),
+    (dict(TEMA, dimensione=True), FIGURA, "'dimensione'"),
+    (dict(TEMA, raggio=-1), FIGURA, "'raggio'"),
+    (dict(TEMA, icona="../../etc/passwd.svg"), FIGURA, "'icona'"),
+    (dict(TEMA, icona="/etc/rete.svg"), FIGURA, "'icona'"),
+    (dict(TEMA, icona="icone/rete.png"), FIGURA, "'icona'"),
+    (TEMA, None, "non si puo' usare"),
+    (TEMA, FIGURA.replace("<path", "<script>alert(1)</script><path"), "non e' un disegno SVG semplice"),
+    (TEMA, FIGURA.replace("<rect", '<rect onload="alert(1)"'), "non e' un disegno SVG semplice"),
+    (TEMA, FIGURA.replace("<path", '<image href="https://altrove.example/a.png"/><path'), "non e' un disegno SVG semplice"),
+    (TEMA, "<html><body>alert(1)</body></html>", "non e' un disegno SVG semplice"),
+    (TEMA, FIGURA + "<!-- " + "x" * 70000 + " -->", "troppo grande"),
+])
+def test_aspetto_scritto_male_la_pagina_resta_la_sua_e_lo_dice(stack, tema, figura, motivo):
+    scrivi_tema(stack, tema, figura)
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    assert "l'aspetto dello stack" in uscita and motivo in uscita, uscita
+    pagina = pagina_scritta(stack)
+    assert "tema-ospite" not in pagina.split("</head>")[0] and "alert(1)" not in pagina and "data-ospite>" not in pagina
+    assert pagina_scritta(stack, "icona.svg") == rete.risorsa("icona.svg", rete.ICONA_B64).decode()
+
+
+def test_i_fondi_tenui_si_ricavano_dai_colori():
+    assert rete._miscela("#ffffff", "#000000", 0.5) == "#808080"
+    assert rete._miscela("#ff7a1a", "#1e242b", 0.16) == "#423228"
+    v = rete.variabili_del_tema(COLORI["chiaro"], "chiaro")
+    assert v.startswith("--neve:#eef2f7;--carta:#ffffff;") and v.endswith("color-scheme:light")
+    assert v.count("--") == 13
+    # accanto a infra-TAK (nessun aspetto): il segnaposto sparisce e basta
+    assert rete.pagina_con_il_tema("a" + rete.SEGNAPOSTO_TEMA + "b", None) == "ab"
+    assert rete.leggi_tema(object()) is None
+    # la pagina vera ha un solo punto dove mettere data-ospite e un solo segnaposto
+    pagina = rete.risorsa("index.html", rete.PAGINA_B64).decode()
+    assert pagina.count(rete.APERTURA_PAGINA) == 1 and pagina.count(rete.SEGNAPOSTO_TEMA) == 1
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="serve node con playwright")
+def test_nel_browser_l_aspetto_e_la_scelta_dei_colori(stack, tmp_path):
+    """Nel browser vero: l'aspetto dello stack vale anche se il dispositivo e' in chiaro, in fondo alla pagina si
+    passa alla serie chiara, e la scelta resta al prossimo caricamento. Senza, la pagina di sempre e niente scelta."""
+    assert stack.installa()[0] == 0
+    senza = tmp_path / "senza.html"
+    senza.write_text(pagina_scritta(stack))
+    scrivi_tema(stack, TEMA)
+    assert stack.installa()[0] == 0
+    con = tmp_path / "con.html"
+    con.write_text(pagina_scritta(stack))
+    figura = tmp_path / "icona.svg"
+    figura.write_text(pagina_scritta(stack, "icona.svg"))
+    p = subprocess.run(["node", os.path.join(os.path.dirname(__file__), "pagina_rete_tema.js"), str(con), str(senza),
+                        str(figura)], capture_output=True, text=True, timeout=240)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "TEMA OK" in p.stdout
 
 
 def test_rilancio_senza_opzioni_resta_nello_stack(stack):

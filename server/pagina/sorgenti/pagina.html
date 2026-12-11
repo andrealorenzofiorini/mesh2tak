@@ -9,6 +9,7 @@
 <style>
 /*@@STILE@@*/
 </style>
+<!--i colori di chi ospita la pagina-->
 </head>
 <body>
 <header class="testata">
@@ -25,6 +26,7 @@
     <path d="M1796 150 L1778 187 L1755 223 L1726 257 L1691 288 L1650 318 L1605 345 L1556 369 L1507 392 L1459 414 L1412 437 L1366 462 L1321 489 L1274 519 L1221 550 L1162 582 L1093 613 L1016 639 L930 658 L839 668 L747 669 L657 659 L573 641 L496 615 L429 584 L370 550 L319 514 L274 478 L234 442 L197 407 L164 371 L135 335 L113 299 L97 262 L89 224 L90 187 L98 150 L112 114 L129 79 L149 45 L170 12 L191 -22 L213 -57 L238 -92 L268 -128 L306 -162 L353 -194 L409 -222 L474 -245 L546 -262 L622 -273 L700 -279 L778 -281 L855 -280 L930 -279 L1005 -278 L1081 -278 L1159 -278 L1241 -277 L1325 -274 L1411 -267 L1496 -254 L1576 -235 L1647 -209 L1708 -176 L1755 -139 L1790 -98 L1811 -55 L1822 -12 L1824 30 L1819 72 L1810 112 L1796 150Z"/>
   </svg>
   <div class="dentro">
+    <img class="icona-ospite" src="icona.svg" alt="">
     <h1>Rete Meshtastic</h1>
     <p class="sintesi" id="sintesi" role="status" data-livello="spento"><span class="semaforo" data-livello="spento"></span><span>Carico lo stato della rete...</span></p>
     <p class="aggiornato" id="aggiornato"></p>
@@ -40,6 +42,7 @@
   <p>Ogni gateway porta al TAK Server le radio della squadra che sente, anche attraverso i ripetitori. Aprire la
     gestione della radio di un gateway lo mette in pausa: riprende da solo.</p>
   <p id="versione"></p>
+  <p><button type="button" class="bottone secondario piccolo" id="cambia-tema" hidden></button></p>
 </footer>
 
 <dialog id="conferma" aria-labelledby="conferma-titolo">

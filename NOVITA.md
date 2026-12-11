@@ -3,6 +3,14 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.32.0
+
+- **Dentro uno stack la pagina della rete prende il suo aspetto.** Se lo stack pubblica l'aspetto delle sue pagine (`marca/tema.json` nella sua cartella), la pagina della rete lo usa al posto del suo, così è uguale alla console e al login: colori (una o due serie di nove), carattere e grandezza del testo, arrotondamento dei riquadri, e la figura della pagina, nella scheda del browser e accanto al titolo. Cambia anche la forma: titolo nel colore del testo, stato della rete in una pillola, gateway e ripetitori in riquadri, pulsanti e campi come nelle altre pagine dello stack.
+- Con due serie di colori (scura e chiara), in fondo alla pagina c'è un pulsante per passare dall'una all'altra; la scelta resta in quel browser.
+- L'aspetto si legge ogni volta che la pagina viene riscritta: dopo aver aggiornato lo stack basta «Aggiorna il server».
+- Accanto a infra-TAK, o con uno stack che non pubblica il suo aspetto, la pagina resta com'è: i suoi colori, chiari o scuri come il dispositivo di chi guarda. Un file scritto male non ferma niente: il server lo dice e la pagina resta la sua.
+- Cambia solo il server della rete; i gateway no.
+
 ## 1.31.0
 
 - **Un gateway con due server, tutti e due con tutte le funzioni.** Finora un secondo server riceveva la copia dei pacchetti (`--inoltro`) e, dalla 1.30.0, poteva far trasmettere alle radio; ma il gateway e le radio si comandavano solo dal server principale. Ora, se il Raspberry lo permette, anche l'altro server ha tutto: la scheda del gateway con il suo stato, le radio gestite da lontano, la copertura, lo storico, «Gestisci il Raspberry» (riavvii, registro, impostazioni, radio come all'installazione) e gli aggiornamenti. Serve durante un passaggio da un server all'altro.

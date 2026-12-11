@@ -283,6 +283,23 @@ async function giro() {
   if (schedaAperta === "storico" && await caricaStorico(false)) disegnaStorico();
 }
 
+// dalla 1.32.0: se chi ospita la pagina le da' i suoi colori in due serie (scura e chiara), in fondo si sceglie.
+// La scelta resta in questo browser; senza, vale la serie che chi ospita ha messo per prima.
+(function () {
+  const stile = document.getElementById("tema-ospite"), bottone = document.getElementById("cambia-tema");
+  if (!stile || !bottone || !stile.dataset.altro) return;
+  const adesso = () => document.documentElement.dataset.tema || stile.dataset.predefinito;
+  const scrivi = () => { bottone.textContent = adesso() === "chiaro" ? "Tema scuro" : "Tema chiaro"; };
+  bottone.hidden = false;
+  scrivi();
+  bottone.addEventListener("click", () => {
+    const nuovo = adesso() === "chiaro" ? "scuro" : "chiaro";
+    document.documentElement.dataset.tema = nuovo;
+    try { localStorage.setItem("rete-tema", nuovo); } catch (e) { /* senza memoria vale fino alla chiusura */ }
+    scrivi();
+  });
+})();
+
 giro();
 setInterval(() => { if (document.visibilityState === "visible") giro(); }, OGNI_S * 1000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") giro(); });

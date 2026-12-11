@@ -9,13 +9,145 @@ def risorsa(nome: str, incorporata: str) -> bytes:
         return f.read()   # prove: file accanto allo script
 
 
+# ---- L'aspetto di chi ospita la pagina (dalla 1.32.0) ----
+# Di suo la pagina ha i suoi colori (chiari o scuri come il dispositivo di chi guarda), il suo carattere e la sua forma.
+# Dentro uno stack che pubblica il suo aspetto (un file JSON) prende quello, cosi' e' uguale alle altre sue pagine:
+# una o due serie di nove colori (con due, in fondo alla pagina si sceglie) e, se ci sono, carattere, grandezza del
+# testo, arrotondamento dei riquadri e la figura della pagina. Si legge ogni volta che la pagina viene riscritta.
+TEMA_COLORI = ("fondo", "carta", "bordo", "testo", "tenue", "accento", "bene", "avviso", "male")
+TEMA_SERIE = ("scuro", "chiaro")
+TEMA_MASSIMO = 16384
+ICONA_MASSIMA = 65536
+RE_COLORE = re.compile(r"^#[0-9a-fA-F]{6}$")
+RE_CARATTERE = re.compile(r"^[A-Za-z0-9 ,\"'_-]{1,200}$")
+RE_ICONA_DEL_TEMA = re.compile(r"^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9._-]*)*\.svg$")
+# in una figura presa da fuori: niente programmi, niente pezzi di pagina, niente indirizzi che portano altrove
+RE_FIGURA_VIETATA = re.compile(r"<\s*script|<\s*foreignObject|javascript:|\son[a-z]+\s*=|href\s*=\s*[\"'](?!#)|"
+                               r"url\(\s*[\"']?(?!#)|<!ENTITY|<\s*(iframe|object|embed|image|use)\b", re.I)
+MISURE_DEL_TEMA = {"dimensione": (13, 20), "raggio": (0, 24)}      # in px: grandezza del testo, arrotondamento
+SEGNAPOSTO_TEMA = "<!--i colori di chi ospita la pagina-->"
+APERTURA_PAGINA = '<html lang="it">'
+
+
+def controlla_tema(d) -> dict:
+    """L'aspetto, controllato: {"predefinito": serie, serie: {nome: "#rrggbb"}} e, se ci sono, "carattere",
+    "dimensione", "raggio", "icona". Quello che c'e' nel file finisce nella pagina: colori scritti per esteso, un
+    elenco di caratteri senza altro, numeri dentro limiti sensati."""
+    if not isinstance(d, dict) or d.get("formato") != 1:
+        raise Errore("non e' un aspetto che questa versione conosce (formato 1)")
+    tema: dict = {}
+    for serie in TEMA_SERIE:
+        colori = d.get(serie)
+        if colori is None:
+            continue
+        if not isinstance(colori, dict):
+            raise Errore(f"la serie '{serie}' non e' un elenco di colori")
+        for nome in TEMA_COLORI:
+            if not isinstance(colori.get(nome), str) or not RE_COLORE.match(colori[nome]):
+                raise Errore(f"nella serie '{serie}' il colore '{nome}' manca o non e' scritto come #rrggbb")
+        tema[serie] = {nome: colori[nome].lower() for nome in TEMA_COLORI}
+    if d.get("predefinito") not in tema:
+        raise Errore("'predefinito' deve essere una delle serie presenti (scuro o chiaro)")
+    tema["predefinito"] = d["predefinito"]
+    if d.get("carattere") is not None:
+        if not isinstance(d["carattere"], str) or not RE_CARATTERE.match(d["carattere"]) \
+                or d["carattere"].count('"') % 2 or d["carattere"].count("'") % 2:
+            raise Errore("'carattere' deve essere un elenco di nomi di caratteri, come in un foglio di stile")
+        tema["carattere"] = d["carattere"].strip()
+    for nome, (minimo, massimo) in MISURE_DEL_TEMA.items():
+        v = d.get(nome)
+        if v is None:
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not minimo <= v <= massimo:
+            raise Errore(f"'{nome}' deve essere un numero tra {minimo} e {massimo}")
+        tema[nome] = round(float(v), 1)
+    if d.get("icona") is not None:
+        if not isinstance(d["icona"], str) or not RE_ICONA_DEL_TEMA.match(d["icona"]):
+            raise Errore("'icona' deve essere un file .svg nella cartella dell'aspetto, es. icone/rete.svg")
+        tema["icona"] = d["icona"]
+    return tema
+
+
+def figura_del_tema(percorso: str) -> str:
+    """La figura della pagina data dallo stack: un disegno SVG e nient'altro."""
+    if os.path.getsize(percorso) > ICONA_MASSIMA:
+        raise Errore("la figura e' troppo grande")
+    with open(percorso, encoding="utf-8") as f:
+        testo = f.read()
+    if not re.match(r"^\s*(<\?xml[^>]*\?>\s*)?<svg[\s>]", testo) or RE_FIGURA_VIETATA.search(testo):
+        raise Errore("la figura non e' un disegno SVG semplice (senza programmi e senza cose prese da fuori)")
+    return testo
+
+
+def leggi_tema(imp) -> Optional[dict]:
+    """L'aspetto di chi ospita la pagina, o None (accanto a infra-TAK, o se lo stack non ne pubblica). Un file
+    sbagliato non ferma niente: lo dice, e la pagina resta con il suo aspetto. In "figura" il disegno della pagina."""
+    percorso = imp.tema() if hasattr(imp, "tema") else ""
+    if not percorso or not os.path.isfile(percorso):
+        return None
+    try:
+        if os.path.getsize(percorso) > TEMA_MASSIMO:
+            raise Errore("e' troppo grande")
+        with open(percorso, encoding="utf-8") as f:
+            tema = controlla_tema(json.load(f))
+        if tema.get("icona"):
+            tema["figura"] = figura_del_tema(os.path.join(os.path.dirname(percorso), tema["icona"]))
+        return tema
+    except (OSError, ValueError, Errore) as e:
+        avviso(f"l'aspetto dello stack ({percorso}) non si puo' usare: {e}. La pagina resta con il suo")
+        return None
+
+
+def _miscela(sopra: str, sotto: str, quanto: float) -> str:
+    """Un colore steso sopra un altro con quella opacita' (per i fondi tenui degli avvisi)."""
+    a, b = (int(sopra[i:i + 2], 16) for i in (1, 3, 5)), (int(sotto[i:i + 2], 16) for i in (1, 3, 5))
+    return "#" + "".join(f"{round(x * quanto + y * (1 - quanto)):02x}" for x, y in zip(a, b))
+
+
+def variabili_del_tema(c: dict, serie: str) -> str:
+    """I nove colori dell'aspetto nei nomi che usa il foglio di stile della pagina."""
+    v = {"neve": c["fondo"], "carta": c["carta"], "granito": c["testo"], "ardesia": c["tenue"], "nebbia": c["bordo"],
+         "lago": c["accento"], "lago-tenue": _miscela(c["accento"], c["carta"], 0.16),
+         "curve": _miscela(c["tenue"], c["fondo"], 0.16), "larice": c["bene"], "ambra": c["avviso"],
+         "ambra-tenue": _miscela(c["avviso"], c["carta"], 0.16), "soccorso": c["male"],
+         "soccorso-tenue": _miscela(c["male"], c["carta"], 0.16)}
+    return "".join(f"--{nome}:{valore};" for nome, valore in v.items()) + \
+        f"color-scheme:{'dark' if serie == 'scuro' else 'light'}"
+
+
+def pagina_con_il_tema(pagina: str, tema: Optional[dict]) -> str:
+    """La pagina con l'aspetto di chi la ospita al posto del segnaposto (o senza niente: il suo)."""
+    if not tema:
+        return pagina.replace(SEGNAPOSTO_TEMA, "")
+    predefinito = tema["predefinito"]
+    altro = next((s for s in TEMA_SERIE if s != predefinito and s in tema), "")
+    misure = ""
+    if tema.get("carattere"):
+        misure += f"--testo:{tema['carattere']};--titoli:{tema['carattere']};"
+    for nome, variabile in (("dimensione", "corpo"), ("raggio", "raggio")):
+        if nome in tema:
+            misure += f"--{variabile}:{tema[nome]:g}px;"
+    regole = [":root{" + misure + variabili_del_tema(tema[predefinito], predefinito) + "}"]
+    regole += [f'html[data-tema="{s}"]{{' + variabili_del_tema(tema[s], s) + "}" for s in TEMA_SERIE if s in tema]
+    # la scelta fatta in fondo alla pagina si applica subito, prima che la pagina si disegni
+    ricorda = ('<script>try{var t=localStorage.getItem("rete-tema");if(t==="scuro"||t==="chiaro")'
+               'document.documentElement.setAttribute("data-tema",t)}catch(e){}</script>') if altro else ""
+    blocco = (f'<style id="tema-ospite" data-predefinito="{predefinito}" data-altro="{altro}">\n'
+              + "\n".join(regole) + "\n</style>" + ricorda)
+    # data-ospite: la pagina prende anche la forma delle pagine di chi la ospita (vedi in fondo al foglio di stile)
+    return pagina.replace(APERTURA_PAGINA, APERTURA_PAGINA[:-1] + " data-ospite>", 1).replace(SEGNAPOSTO_TEMA, blocco)
+
+
 def scrivi_sito(imp: Impostazioni, reg: dict) -> None:
     os.makedirs(P(SITO_DIR), exist_ok=True)
     os.makedirs(P(ACCESSO_DIR), exist_ok=True)
     for d in (P(WEB_DIR), P(SITO_DIR), P(ACCESSO_DIR)):
         os.chmod(d, 0o755)
-    scrivi(P(SITO_DIR + "/index.html"), risorsa("index.html", PAGINA_B64).decode("utf-8"))
-    scrivi(P(SITO_DIR + "/icona.svg"), risorsa("icona.svg", ICONA_B64).decode("utf-8"))
+    tema = leggi_tema(imp)
+    scrivi(P(SITO_DIR + "/index.html"), pagina_con_il_tema(risorsa("index.html", PAGINA_B64).decode("utf-8"), tema))
+    # la figura della pagina (scheda del browser e, con l'aspetto dello stack, accanto al titolo): quella dello
+    # stack se ne da' una, se no la sua
+    scrivi(P(SITO_DIR + "/icona.svg"), (tema or {}).get("figura") or risorsa("icona.svg", ICONA_B64).decode("utf-8"))
     # "indirizzo": la gestione del nodo di ogni gateway da internet; con lo stack takit non c'e' (dalla 1.21.0)
     # "conversione" (dalla 1.27.0): i pacchetti di questo gateway li converte questo server; "conversione_via":
     # gli e' stato chiesto di tornare a convertire da solo, e il convertitore resta acceso finche' non lo fa
