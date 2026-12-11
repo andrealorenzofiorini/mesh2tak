@@ -3,6 +3,12 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.30.2
+
+- **Il server che converte: il convertitore parte anche dentro lo stack.** Le sue librerie le installa l'amministratore e le usa un servizio senza privilegi. Nello stack, installate dal pulsante del certificato, nascevano leggibili solo dall'amministratore: il convertitore non partiva ("Permission denied") e il gateway restava "non risponde". Ora i permessi li decide questo programma, non chi lo lancia, e a ogni preparazione (aggiornamento, certificato, approvazione di un gateway) rimette a posto anche le librerie già installate così.
+- Accanto a infra-TAK non cambia niente. Chiavi e certificati restano riservati come prima.
+- Va aggiornato il server che converte ("Aggiorna il server" dalla pagina della rete); i gateway no.
+
 ## 1.30.1
 
 - Gateway che trasmette per due server: lo stesso oggetto arrivato dai due nello stesso istante non va più in aria due volte (il controllo del doppione è ora nello stesso passaggio della trasmissione, anche per quello che arriva dal TAK Server del gateway).

@@ -3,6 +3,7 @@ su una cartella di prova, senza sshd ne' Caddy (quelli veri sono in test_rete_co
 import importlib.util
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -40,6 +41,7 @@ def rete(tmp_path, monkeypatch):
     r.chiamate = []
     r.esegui = lambda comando, **k: (r.chiamate.append(" ".join(comando)),
                                      subprocess.CompletedProcess(comando, 0, "", ""))[1]
+    r.prepara_convertitore_vero = r.prepara_convertitore
     for nome in ("prepara_sshd", "prepara_convertitore"):
         setattr(r, nome, lambda *a, _n=nome, **k: r.chiamate.append(_n))
     r.prepara_utente = lambda nome: r.utente_ponte(nome)
@@ -352,3 +354,72 @@ def test_gli_avvisi_sanno_del_certificato_dei_convertitori(rete):
         sys.modules.pop(spec.name, None)
     assert "convertitore" not in senza and [p["nome"] for p in senza["ponti"]] == ["a"]   # com'era prima
     assert con["convertitore"]["nome"] == "convertitori-prova" and con["convertitore"]["scade"] > time.time()
+
+
+# ---- 1.30.2: le librerie del convertitore le legge il suo servizio, chiunque lanci lo script ----
+
+def _modo(percorso):
+    return stat.S_IMODE(os.lstat(percorso).st_mode)
+
+
+def test_le_librerie_installate_con_la_maschera_stretta_tornano_leggibili(rete, tmp_path):
+    """Nello stack il pulsante del certificato lancia lo script con umask 077: l'ambiente delle librerie nasceva
+    leggibile solo da root e il convertitore (senza privilegi) non partiva: 'Permission denied', 203/EXEC."""
+    venv = tmp_path / "venv"
+    vecchia = os.umask(0o077)
+    try:
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True, timeout=120)
+        (venv / "lib" / "libreria.py").write_text("x = 1\n")
+        (venv / "bin" / "strumento").write_text("#!/bin/sh\n")
+        os.chmod(venv / "bin" / "strumento", 0o700)
+    finally:
+        os.umask(vecchia)
+    assert _modo(venv) == 0o700 and _modo(venv / "pyvenv.cfg") == 0o600         # il difetto, com'era sul server
+    assert os.path.islink(venv / "bin" / "python")
+    assert rete.apri_in_lettura(str(venv)) > 3
+    for base, cartelle, nomi in os.walk(venv):
+        assert _modo(base) & 0o055 == 0o055, base
+        for n in nomi:
+            f = os.path.join(base, n)
+            assert os.path.islink(f) or _modo(f) & 0o044 == 0o044, f
+    assert _modo(venv / "lib" / "libreria.py") == 0o644                         # non diventa eseguibile
+    assert _modo(venv / "bin" / "strumento") == 0o755
+    assert os.path.islink(venv / "bin" / "python")                              # il collegamento resta com'e'
+    assert rete.apri_in_lettura(str(venv)) == 0                                 # gia' a posto: non tocca niente
+    assert rete.apri_in_lettura(str(tmp_path / "non-c-e")) == 0
+
+
+def test_il_convertitore_si_prepara_uguale_con_la_maschera_stretta(rete, monkeypatch):
+    def finto(comando, **k):
+        if comando[0] == "openssl":
+            for opzione in ("-keyout", "-out"):
+                open(comando[comando.index(opzione) + 1], "w").write("x")
+        return subprocess.CompletedProcess(comando, 0, "", "")
+    rete.esegui = finto
+    monkeypatch.setenv("RETE_PROVA_PYTHON", sys.executable)
+    venv = rete.P(rete.CONV_VENV)
+    vecchia = os.umask(0o077)
+    try:
+        rete.prepara_convertitore_vero()
+        assert (_modo(venv), _modo(venv + "/bin")) == (0o755, 0o755)
+        # gia' installato male da una versione di prima: lo rimette a posto la preparazione successiva
+        os.chmod(venv + "/bin", 0o700)
+        os.chmod(venv, 0o700)
+        rete.prepara_convertitore_vero()
+        assert (_modo(venv), _modo(venv + "/bin")) == (0o755, 0o755)
+    finally:
+        os.umask(vecchia)
+    # quello che e' riservato resta riservato
+    conf = rete.P(rete.CONV_CONF_DIR)
+    assert _modo(conf) == 0o750 and _modo(conf + "/pagina.key") == 0o640
+    assert _modo(rete.P(rete.CONV_STATO_DIR)) == 0o750
+
+
+def test_i_permessi_non_dipendono_dalla_maschera_di_chi_lancia_lo_script(rete):
+    vecchia = os.umask(0o077)
+    try:
+        rete.main(["elenco"])
+        adesso = os.umask(0o077)
+    finally:
+        os.umask(vecchia)
+    assert adesso == 0o022

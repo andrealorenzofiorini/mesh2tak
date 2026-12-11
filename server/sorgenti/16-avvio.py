@@ -54,6 +54,9 @@ def main(argv=None) -> int:
     if os.geteuid() != 0 and not RADICE:
         print("Va avviato da root:  sudo bash rete-meshtastic.sh " + " ".join(sys.argv[1:2]))
         return 1
+    # I permessi li decide ogni comando di questo script, non chi lo lancia: quello che deve restare riservato ha i
+    # suoi permessi scritti qui, il resto (librerie, programmi) lo devono leggere i servizi senza privilegi
+    os.umask(0o022)
     registra(f"=== rete-meshtastic {VERSIONE}: {a.comando}")
     try:
         return a.fn(a)

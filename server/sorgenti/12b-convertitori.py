@@ -168,6 +168,30 @@ def _scrivi_segreto(percorso: str, testo: str) -> bool:
     return cambiato
 
 
+def apri_in_lettura(cartella: str) -> int:
+    """Cartelle e file sotto 'cartella' leggibili da tutti (e apribili o eseguibili da tutti, se lo sono per il
+    proprietario). Per le librerie del convertitore: le installa root, le usa un servizio senza privilegi, e non sono
+    segreti. Fino alla 1.30.1 i loro permessi dipendevano da chi lanciava lo script: nello stack il pulsante del
+    certificato lo lancia con la maschera stretta (umask 077), le librerie nascevano leggibili solo da root e il
+    convertitore non partiva ("Permission denied", 203/EXEC). Rimette a posto anche quelle gia' installate cosi'.
+    Dice quanti permessi ha cambiato."""
+    cambiati = 0
+    for base, _cartelle, nomi in os.walk(cartella):
+        for x in [base] + [os.path.join(base, n) for n in nomi]:
+            try:
+                st = os.lstat(x)
+            except OSError:
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                continue                 # venv/bin/python: conta il file a cui porta
+            modo = stat.S_IMODE(st.st_mode)
+            voluto = modo | 0o044 | (0o011 if stat.S_ISDIR(st.st_mode) or modo & 0o100 else 0)
+            if voluto != modo:
+                os.chmod(x, voluto)
+                cambiati += 1
+    return cambiati
+
+
 def prepara_convertitore() -> None:
     """Utente, cartelle, programma e librerie del convertitore. Si puo' rilanciare: rifa' solo quello che manca."""
     try:
@@ -231,6 +255,8 @@ def prepara_convertitore() -> None:
         togli(ruota)
         esegui([python, "-c", "import meshtastic.mesh_interface, pubsub, google.protobuf"], attesa=120)
         scrivi(P(CONV_LIBRERIE), volute, 0o644)
+    if apri_in_lettura(P(CONV_VENV)):
+        info("librerie del convertitore: erano leggibili solo da root, ora le legge anche il suo servizio")
     if not os.path.isfile(P(CONV_CONF_DIR + "/pagina.key")):
         # la pagina del convertitore parla solo con questo server (127.0.0.1), come il tunnel di un gateway
         esegui(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
