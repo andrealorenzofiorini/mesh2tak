@@ -177,7 +177,12 @@ def test_aggiungi_il_primo_ponte(server):
     chiavi_server = sorted(" ".join(open(f).read().split()[:2]) for f in glob.glob(str(s.radice / "etc/ssh/ssh_host_*_key.pub")))
     assert sorted(r["chiavi"]) == chiavi_server
     # pagina della rete
-    assert s.file("/var/lib/mesh2tak-rete/sito/index.html") == open(os.path.join(RADICE, "server/pagina/index.html")).read()
+    # la pagina com'e' costruita, senza il posto per l'aspetto di chi la ospita (dalla 1.32.0: accanto a infra-TAK
+    # non c'e' nessuno che glielo da', e resta la sua)
+    costruita = open(os.path.join(RADICE, "server/pagina/index.html")).read()
+    segnaposto = "<!--i colori di chi ospita la pagina-->"
+    assert costruita.count(segnaposto) == 1
+    assert s.file("/var/lib/mesh2tak-rete/sito/index.html") == costruita.replace(segnaposto, "")
     assert "<svg" in s.file("/var/lib/mesh2tak-rete/sito/icona.svg")
     ponti = json.loads(s.file("/var/lib/mesh2tak-rete/sito/ponti.json"))
     assert ponti["ponti"] == [{"nome": "casa", "indirizzo": "https://meshtastic-casa.prova.lan:8443/",
