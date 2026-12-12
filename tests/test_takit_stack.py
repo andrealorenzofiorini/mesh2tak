@@ -413,6 +413,25 @@ def test_il_carattere_fisso_scritto_male_non_passa(stack):
     assert "alert(1)" not in pagina_scritta(stack)
 
 
+def test_dentro_uno_stack_l_arancio_resta_a_quello_che_si_preme():
+    """Come nella console: arancio per i pulsanti principali e i collegamenti; scheda attiva, scelte fatte e riquadri
+    del colore del testo. Accanto a infra-TAK la pagina resta com'e'."""
+    pagina = rete.risorsa("index.html", rete.PAGINA_B64).decode()
+    stile = pagina.split("<style>", 1)[1].split("</style>", 1)[0]
+    for regola in ('html[data-ospite] .schede button[aria-selected="true"] { border-bottom-color: var(--granito); }',
+                   'html[data-ospite] .mappa .sfondi button[aria-pressed="true"] { background: #1f2d34; color: #fff; }',
+                   'html[data-ospite] .novita { border: 1px solid var(--nebbia); }',
+                   'html[data-ospite] .controllo b { color: var(--granito); }',
+                   'html[data-ospite] .altre, html[data-ospite] .aggiungi summary, html[data-ospite] .gestione-radio summary '
+                   '{ color: var(--granito); }'):
+        assert regola in stile, regola
+    # senza data-ospite le regole di prima restano
+    assert '.schede button[aria-selected="true"] { color: var(--lago); border-bottom-color: var(--lago); }' in stile
+    assert '.mappa .sfondi button[aria-pressed="true"] { background: var(--lago); color: var(--carta); }' in stile
+    # il pulsante principale resta arancione anche dentro lo stack
+    assert "html[data-ospite] .bottone {" in stile and "background: var(--lago)" in stile.split(".bottone {", 1)[1].split("}", 1)[0]
+
+
 def test_dentro_uno_stack_i_segni_di_stato_sono_solo_pallini():
     """Lo stack ha solo pallini (verde, giallo, rosso): con data-ospite anche la pagina della rete. Accanto a infra-TAK,
     e con uno stack che non da' il suo aspetto, restano cerchio, rombo e triangolo."""

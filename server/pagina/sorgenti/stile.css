@@ -513,6 +513,18 @@ html[data-ospite] footer { font-size: 0.86rem; }
    problema, anello spento. La parola e' sempre accanto. Senza data-ospite restano cerchio, rombo e triangolo. */
 html[data-ospite] .semaforo[data-livello="attenzione"], html[data-ospite] .semaforo[data-livello="problema"] {
   border-radius: 50%; transform: none; clip-path: none; }
+/* (1.33.0) Nelle pagine dello stack l'arancio vuol dire "premi qui": resta ai pulsanti principali, ai collegamenti e
+   al segno della tastiera. Scheda attiva, sfondo della mappa scelto, figura scelta, riquadro della versione nuova,
+   codice di controllo e voci che si aprono sono del colore del testo. I grafici tengono il loro colore: sono dati. */
+html[data-ospite] .schede button[aria-selected="true"] { border-bottom-color: var(--granito); }
+html[data-ospite] .mappa .sfondi button[aria-pressed="true"] { background: #1f2d34; color: #fff; }
+html[data-ospite] .tessera-icona[aria-pressed="true"], html[data-ospite] .strumenti-prevista button[aria-pressed="true"] {
+  border-color: var(--granito); background: var(--neve); }
+html[data-ospite] .tessera-icona:hover { border-color: var(--granito); }
+html[data-ospite] .novita { border: 1px solid var(--nebbia); }
+html[data-ospite] .controllo b { color: var(--granito); }
+html[data-ospite] .altre, html[data-ospite] .aggiungi summary, html[data-ospite] .gestione-radio summary { color: var(--granito); }
+html[data-ospite] .comandi-copertura label.spunta input { accent-color: var(--granito); }
 /* indirizzi, chiavi e comandi: il carattere a larghezza fissa dello stack, se ne da' uno */
 html[data-ospite] code, html[data-ospite] pre, html[data-ospite] kbd { font-family: var(--fisso, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
 

@@ -8,6 +8,7 @@ pubblica la release con queste righe, che la pagina della rete mostra prima di a
 - **Dentro uno stack la pagina della rete scrive con il suo carattere.** Se l'aspetto dello stack elenca i file dei suoi caratteri (`caratteri` in `marca/tema.json`), il server li copia accanto alla pagina e la pagina li prende da lì: niente viene scaricato da internet. Vale anche per il carattere a larghezza fissa di indirizzi, chiavi e comandi (`carattere_fisso`).
 - Se un file manca o non è un carattere, il server lo dice e la pagina prende il resto dell'aspetto, scrivendo con i caratteri del dispositivo.
 - **Dentro uno stack i segni di stato sono solo pallini**: verde a posto, giallo da guardare, rosso problema, anello spento, come nelle altre sue pagine. La parola resta sempre accanto.
+- **Dentro uno stack l'arancio vuol dire "premi qui"**, come nella console: resta ai pulsanti principali e ai collegamenti. Scheda attiva, sfondo della mappa scelto, figura scelta, riquadro della versione nuova e codice di controllo sono del colore del testo.
 - Accanto a infra-TAK, o con uno stack che non dà il suo aspetto, non cambia niente: i caratteri di prima, e cerchio, rombo e triangolo.
 - Come per l'aspetto: dopo aver aggiornato lo stack basta «Aggiorna il server». Cambia solo il server della rete; i gateway no.
 
