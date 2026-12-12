@@ -50,6 +50,18 @@ let p = null;
   r.esitoImpostazioni = await p.$eval('#raspberry-stato', e => e.dataset.esito);
   r.comandi = await p.$$eval('#raspberry-comandi li', x => x.map(e => e.innerText));
   if (foto) await p.screenshot({path: foto, fullPage: false});
+  // (1.34.0) il firmware della radio: la pagina dice quello che c'e' e quello uscito, e lo fa installare al Raspberry
+  await p.waitForSelector('#raspberry-firmware button:not([disabled])', {timeout: 30000});
+  r.firmwarePrima = await p.innerText('#raspberry-firmware');
+  r.pulsanteFirmware = await p.innerText('#raspberry-firmware button');
+  await p.click('#raspberry-firmware button');
+  await p.waitForFunction(() => {
+    const s = document.getElementById('raspberry-stato');
+    return s && /^Firmware/.test(s.textContent) && ['fatto', 'errore'].includes(s.dataset.esito);
+  }, null, {timeout: 120000});
+  r.statoFirmware = await p.innerText('#raspberry-stato');
+  r.esitoFirmware = await p.$eval('#raspberry-stato', e => e.dataset.esito);
+  r.firmwareDopo = await p.innerText('#raspberry-firmware');
   await p.click('#raspberry-dentro button:has-text("Chiudi")');
   r.chiusa = await p.$eval('#raspberry', e => !e.open);
   r.ultimoComando = await p.innerText('section.ponte:has(h3:text-is("casa")) .fatti');

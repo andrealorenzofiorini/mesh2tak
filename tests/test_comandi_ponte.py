@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+import radio_finta
 from test_aggiorna_ponte import Raspberry, certificati, installatore  # noqa: F401 (fixture)
 from test_gestione import gestione  # noqa: F401 (fixture)
 
@@ -64,6 +65,10 @@ class Pi(Raspberry):
         stub = tmp_path / "stub"
         scrivi_eseguibile(stub / "systemctl", '#!/bin/bash\necho "systemctl $*" >> "$PROVA_CHIAMATE"\n'
                                               '[ "$1 $2" = "restart meshtasticd" ] && [ -n "$PROVA_RADIO_ROTTA" ] && exit 1\n'
+                                              # (1.34.0) un firmware con cui la radio non riparte
+                                              '[ "$1 $3" = "is-active meshtasticd" ] && [ -n "$PROVA_FIRMWARE_ROTTO" ] && '
+                                              'case " $PROVA_FIRMWARE_ROTTO " in *" $(cat "$PROVA_RADIO/installata" '
+                                              '2>/dev/null) "*) exit 3 ;; esac\n'
                                               'exit 0\n')
         scrivi_eseguibile(stub / "journalctl", '#!/bin/bash\necho "journalctl $*" >> "$PROVA_CHIAMATE"\n'
                           f'echo "Nov 11 mesh2tak[1]: INFO canale con psk={CHIAVE_CANALE} e password: segreta"\n'
@@ -94,6 +99,9 @@ class Pi(Raspberry):
         (self.dir / "venv" / "bin").mkdir(parents=True)
         scrivi_eseguibile(self.dir / "venv" / "bin" / "python",
                           '#!/bin/bash\necho "python $*" >> "$PROVA_CHIAMATE"\necho "ESITO riavvio=ok"\n')
+        # (1.34.0) il sistema dei pacchetti finto: senza altro, meshtasticd non e' installato
+        self.radio = tmp_path / "radio"
+        self.amb.update(radio_finta.prepara(str(stub), str(self.radio)))
         self.avvio = tmp_path / "boot_id"
         self.avvio.write_text("avvio-1\n")
         (tmp_path / "installazione.log").write_text("=== installazione\n  ✔ chiave del canale " + CHIAVE_CANALE + "\n")

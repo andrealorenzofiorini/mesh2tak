@@ -68,6 +68,21 @@ def test_comandi_per_un_ponte_controllati(sv):
     assert sv.stato("andrea")["lavori"][0]["cosa"] == "impostazioni"
 
 
+def test_firmware_della_radio_del_gateway(sv):
+    """1.34.0: il comando per aggiornare meshtasticd; il permesso per una serie nuova e' solo quello, scritto giusto."""
+    for valori in ({"serie_nuova": "si"}, {"serie_nuova": False}, {"serie_nuova": True, "altro": 1}, {}, [], "si", 1):
+        codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "aggiorna-radio", "valori": valori},
+                              "amministratore")
+        assert codice == 400 and "richiesta non valida" in r["errore"], (valori, r)
+    assert in_coda() == []
+    codice, r = sv.azione("/api/gestisci-ponte", {"nome": "casa", "azione": "aggiorna-radio"}, "amministratore")
+    assert codice == 202 and r["messaggio"] == "Chiedo al gateway di aggiornare il firmware della sua radio."
+    [lv] = in_coda()
+    assert (lv["azione"], lv["nome"], lv["cosa"]) == ("azione-ponte", "casa", "aggiorna-radio") and "valori" not in lv
+    assert rete.valori_del_comando("aggiorna-radio", {"serie_nuova": True}) == {"serie_nuova": True}
+    assert rete.valori_del_comando("riavvia-radio", {"serie_nuova": True}) is None
+
+
 def test_certificato_di_un_ponte_controllato(sv):
     buono = {"nome": "casa", "nome_pacchetto": "ponte-casa.zip", "pacchetto": PACCHETTO, "password": "segreta"}
     for cattivo in (dict(buono, nome="sede"), dict(buono, nome_pacchetto="ponte.exe"), dict(buono, pacchetto="!!"),
@@ -92,6 +107,11 @@ def test_lavori_dei_ponti_letti_con_sospetto(tmp_path):
     lv = leggi(azione="azione-ponte", nome="casa", cosa="riavvia-radio", valori={"squadra": "Red"})
     assert (lv["cosa"], lv["valori"]) == ("riavvia-radio", None), "i valori servono solo alle impostazioni"
     assert leggi(azione="azione-ponte", nome="casa", cosa="impostazioni", valori={"invio": True})["valori"] == {"invio": True}
+    # (1.34.0) il firmware della radio: senza niente, o con il solo permesso per una serie nuova
+    assert leggi(azione="azione-ponte", nome="casa", cosa="aggiorna-radio")["valori"] is None
+    assert leggi(azione="azione-ponte", nome="casa", cosa="aggiorna-radio",
+                 valori={"serie_nuova": True})["valori"] == {"serie_nuova": True}
+    assert leggi(azione="azione-ponte", nome="casa", cosa="aggiorna-radio", valori={"serie_nuova": "si"}) is None
     cert = {"nome_pacchetto": "a.zip", "pacchetto": PACCHETTO, "password": "", "host": "tak.prova.lan"}
     assert leggi(azione="certificato-ponte", nome="casa", impostazioni=cert)["impostazioni"]["host"] == "tak.prova.lan"
     assert leggi(azione="aggiorna-ponti", nome="casa", versione="1.9.0", reimposta=True)["reimposta"] is True
@@ -147,6 +167,15 @@ def test_comando_nella_registrazione_e_ponte_avvisato(srv):
     assert "non risponde adesso" in esito_di(srv, lavoro2)["messaggio"]
     azioni = registrazione(srv)["azioni"]
     assert [x["id"] for x in azioni] == [lavoro, lavoro2] and azioni[1]["valori"] == {"squadra": "Red"}
+    # (1.34.0) il firmware della radio, con il permesso per una serie nuova: arriva al Raspberry com'e'
+    lavoro3 = lavoro_in_coda(srv, id="c1b2c3d4e5f60718", azione="azione-ponte", nome="casa", cosa="aggiorna-radio",
+                             valori={"serie_nuova": True})
+    assert srv.esegui("lavora")[0] == 0
+    ultimo = registrazione(srv)["azioni"][-1]
+    assert (ultimo["id"], ultimo["azione"], ultimo["valori"]) == (lavoro3, "aggiorna-radio", {"serie_nuova": True})
+    registro = json.loads(srv.file("/etc/mesh2tak-rete/registro.json"))
+    registro["ponti"]["casa"]["azioni"].pop()
+    (srv.radice / "etc/mesh2tak-rete/registro.json").write_text(json.dumps(registro))
     # dopo un'ora un comando non serve piu': esce dalla registrazione (anche quando il server la riscrive)
     registro = json.loads(srv.file("/etc/mesh2tak-rete/registro.json"))
     registro["ponti"]["casa"]["azioni"][0]["chiesto"] -= 4000

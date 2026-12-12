@@ -25,6 +25,7 @@ import pytest
 
 from authentik_finto import TOKEN, AuthentikFinto
 from conftest import RADICE, aspetta_porta, porta_libera
+import radio_finta
 from http_finto import ServerFinto, somme
 from test_gestione import PaginaNodoFinta
 import mesh2tak as m
@@ -808,7 +809,11 @@ def prepara_comandi(rete):
     (pi / "opt/installatore.sh").write_text(
         '#!/bin/bash\necho "installatore $* password=$MESH2TAK_PASSWORD host=$MESH2TAK_HOST" >> "$PROVA_LANCI"\n'
         'cp "$1" "$PROVA_LANCI.pacchetto"\necho "  ✔ certificato \'meshtastic-cnsas\' (scade: Dec 11 12:00:00 2026 GMT)"\n')
-    (pi / "mesh2tak.conf").write_text(f"[tak]\nhost = takserver\n\n[mappa]\nsquadra = Cyan\n\n[gestione]\nattiva = si\n"
+    # (1.34.0) [meshtastic]: dove il gateway si collega alla sua radio. Qui e' la porta della pagina del gateway di
+    # prova, che ascolta davvero: dopo un aggiornamento del firmware il Raspberry guarda che la radio risponda li'
+    (pi / "mesh2tak.conf").write_text(f"[tak]\nhost = takserver\n\n[meshtastic]\n"
+                                      f"collegamento = tcp:127.0.0.1:{rete.porta_pagina}\n\n"
+                                      f"[mappa]\nsquadra = Cyan\n\n[gestione]\nattiva = si\n"
                                       f"porta_pagina = {rete.porta_pagina}\n\n[accesso_esterno]\nattivo = si\nnome = casa\n"
                                       f"rete = {RETE}\nchiave = {rete.chiave}\n")
     (pi / "stub").mkdir(exist_ok=True)
@@ -822,6 +827,14 @@ def prepara_comandi(rete):
                MESH2TAK_AGGIORNA_LOG=str(pi / "aggiornamento.log"), MESH2TAK_PROVA_GITHUB=rete.github.url,
                SSL_CERT_FILE=rete.ca_caddy()[0], MESH2TAK_AGGIORNA_ATTESA="10", PROVA_LANCI=str(pi / "lanci"),
                MESH2TAK_AGGIORNA_LOG_INST=str(pi / "installazione.log"))
+    # (1.34.0) il sistema dei pacchetti finto: meshtasticd installato, e ne e' uscita una versione della stessa serie
+    if not (pi / "radio/installata").exists():
+        amb.update(radio_finta.prepara(str(pi / "stub"), str(pi / "radio"), "2.7.26.54e0d8d", "2.7.27.0a1b2c3",
+                                       ("2.7.26.54e0d8d",)))
+    else:
+        amb.update(radio_finta.prepara(str(pi / "stub"), str(pi / "radio")))
+    amb["MESH2TAK_AGGIORNA_ATTESA_RADIO_NUOVA"] = "20"
+    rete.sistema.RADIO = str(pi / "stato/radio.json")
     # il ponte di prova: comandi possibili (c'e' l'unita' .path), esiti e registro di questo Raspberry
     rete.sistema.SVEGLIA_AGGIORNA = str(pi / "opt/mesh2tak.py")
     rete.sistema.AZIONI = str(pi / "stato/azioni.json")
@@ -904,6 +917,8 @@ def test_6h_gestisci_il_raspberry_dal_browser(rete):
     """1.13.0 nel browser, con l'unita' .path del Raspberry simulata: quando il ponte segna il file, mesh2tak-aggiorna
     parte e fa il comando."""
     pi, amb = prepara_comandi(rete)
+    assert lancia_aggiorna(amb).returncode == 0          # (1.34.0) il Raspberry ha gia' detto che firmware ha
+    assert json.loads((pi / "stato/radio.json").read_text())["disponibile"] == "2.7.27.0a1b2c3"
     fermo = threading.Event()
 
     def sveglia():
@@ -922,7 +937,7 @@ def test_6h_gestisci_il_raspberry_dal_browser(rete):
         senza_proxy = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()}
         p = subprocess.run(["node", os.path.join(os.path.dirname(__file__), "pagina_rete_raspberry.js"), f"{RETE}/",
                             foto.replace(".png", "-raspberry.png") if foto else ""], capture_output=True, text=True,
-                           timeout=300, env=senza_proxy)
+                           timeout=420, env=senza_proxy)
     finally:
         fermo.set()
     r = json.loads(p.stdout.strip().splitlines()[-1])
@@ -930,7 +945,7 @@ def test_6h_gestisci_il_raspberry_dal_browser(rete):
     assert r["errori"] == [], r["errori"]
     assert r["titolo"] == "Raspberry del gateway casa"
     assert r["sezioni"] == ["Riavvia", "Registro", "Impostazioni del gateway", "Certificato del TAK Server",
-                            "Radio del gateway", "Ultimi comandi"]
+                            "Firmware della radio", "Radio del gateway", "Ultimi comandi"]
     assert (r["squadra"], r["validita"], r["invio"]) == ("Cyan", "90", True)
     assert r["copia"] == "", "dalla 1.26.0 c'e' il campo della copia verso altri server, vuoto finche' non la si accende"
     assert "valido fino al" in r["certificato"]
@@ -938,10 +953,20 @@ def test_6h_gestisci_il_raspberry_dal_browser(rete):
     assert r["statoRegistro"].startswith("Registro pronto (")
     assert r["esitoImpostazioni"] == "fatto", r["statoImpostazioni"]
     assert r["statoImpostazioni"] == "Impostazioni salvate: squadra = Red.", r["statoImpostazioni"]
-    assert len(r["finestre"]) == 1 and "Se non riparte, il Raspberry rimette da solo quelle di prima" in r["finestre"][0]
+    assert len(r["finestre"]) == 2 and "Se non riparte, il Raspberry rimette da solo quelle di prima" in r["finestre"][0]
     assert r["comandi"][0].startswith("Impostazioni: fatto") and r["comandi"][1].startswith("Registro: fatto")
-    assert r["chiusa"] and "Ultimo comando" in r["ultimoComando"] and "Impostazioni: fatto" in r["ultimoComando"]
     assert "squadra = Red" in (pi / "mesh2tak.conf").read_text()
+    # (1.34.0) il firmware della radio: la pagina dice quello che c'e' e quello uscito, il Raspberry lo installa
+    assert "Firmware 2.7.26" in r["firmwarePrima"] and "C'è la 2.7.27, della stessa serie" in r["firmwarePrima"]
+    assert r["pulsanteFirmware"] == "Aggiorna alla 2.7.27"
+    assert "Aggiorno il firmware della radio?" in r["finestre"][1] and "torna quella di adesso" in r["finestre"][1]
+    assert r["esitoFirmware"] == "fatto", r["statoFirmware"]
+    assert r["statoFirmware"].startswith("Firmware della radio aggiornato dalla 2.7.26 alla 2.7.27"), r["statoFirmware"]
+    assert "Firmware 2.7.27" in r["firmwareDopo"] and "Nessuna versione nuova" in r["firmwareDopo"]
+    assert (pi / "radio/installata").read_text() == "2.7.27.0a1b2c3"
+    marchi = [x for x in (pi / "lanci").read_text().splitlines() if x.startswith("apt-mark ")]
+    assert marchi[-2:] == ["apt-mark unhold meshtasticd", "apt-mark hold meshtasticd"], "e meshtasticd torna fermo"
+    assert r["chiusa"] and "Ultimo comando" in r["ultimoComando"] and "Firmware della radio: fatto" in r["ultimoComando"]
 
 
 RIPETITORE = 0x3333CCCC

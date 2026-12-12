@@ -56,7 +56,8 @@
 #           rete per qualche minuto, apre un suo Wi-Fi con una pagina da cui scegliere a quale Wi-Fi collegarlo
 #           (nome e password: sudo mesh2tak-wifi); --wifi-gateway=si lo riaccende. La scelta resta agli aggiornamenti
 #  Opzione: --aggiorna-meshtasticd  aggiorna meshtasticd (bloccato alla versione installata: gli
-#           aggiornamenti automatici non lo toccano) e lo blocca di nuovo
+#           aggiornamenti automatici non lo toccano) e lo blocca di nuovo. Dalla 1.34.0 si fa anche dalla
+#           pagina della rete: "Gestisci il Raspberry", "Firmware della radio"
 #  Dopo:    sudo mesh2tak-scorta  prepara una microSD di scorta (in un lettore USB), copia di questa
 #  Aggiornamenti (dalla 1.8.0): dalla pagina della rete, "Aggiorna i gateway"; il Raspberry scarica la
 #           versione nuova da GitHub, la controlla, la installa e se non riparte rimette quella di prima
@@ -1570,7 +1571,7 @@ fi
 if installato meshtasticd; then
   apt-mark hold meshtasticd >>"$LOG" 2>&1 || true
   if apt-mark showhold 2>/dev/null | grep -qx meshtasticd; then
-    ok "meshtasticd fermo alla versione $(dpkg-query -W -f='${Version}' meshtasticd): si aggiorna solo con --aggiorna-meshtasticd"
+    ok "meshtasticd fermo alla versione $(dpkg-query -W -f='${Version}' meshtasticd): si aggiorna dalla pagina della rete o con --aggiorna-meshtasticd"
   else
     avviso "non riesco a bloccare la versione di meshtasticd: un aggiornamento manuale lo cambierebbe"
   fi

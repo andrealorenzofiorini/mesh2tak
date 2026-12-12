@@ -317,6 +317,7 @@ class Servizio:
         "registro": "Chiedo al gateway il registro.",
         "impostazioni": "Mando al gateway le impostazioni nuove.",
         "reimposta-radio": "Chiedo al gateway di rimettere la radio come all'installazione.",
+        "aggiorna-radio": "Chiedo al gateway di aggiornare il firmware della sua radio.",
     }
 
     def _ponte_occupato(self, nome: str) -> bool:
@@ -329,12 +330,10 @@ class Servizio:
             return 404, {"errore": "gateway non trovato: ricarica la pagina"}
         if cosa not in AZIONI_PONTE:
             return 400, {"errore": "comando sconosciuto: ricarica la pagina"}
-        valori = None
-        if cosa == "impostazioni":
-            try:
-                valori = valida_impostazioni_ponte(dati.get("valori"))
-            except Errore as e:
-                return 400, {"errore": str(e)}
+        try:
+            valori = valori_del_comando(cosa, dati.get("valori"))
+        except Errore as e:
+            return 400, {"errore": str(e)}
         with self.lock:
             if self._ponte_occupato(nome):
                 return 409, {"errore": "sto gia' passando un comando a questo gateway: aspetta qualche secondo"}

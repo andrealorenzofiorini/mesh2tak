@@ -359,12 +359,13 @@ def aggiorna(versione: str, prima: Optional[str], reimposta: bool = False) -> Tu
 # --------------------------------------------------------------------------
 
 AZIONI = ("riavvia-programma", "riavvia-radio", "riavvia-raspberry", "registro", "impostazioni", "certificato",
-          "reimposta-radio")
+          "reimposta-radio", "aggiorna-radio")
 IN_CORSO = {"riavvia-programma": "riavvio il programma del gateway", "riavvia-radio": "riavvio la radio",
             "riavvia-raspberry": "il Raspberry si riavvia: torna in linea in 2-3 minuti",
             "registro": "raccolgo il registro", "impostazioni": "salvo le impostazioni e riavvio il programma",
             "certificato": "installo il certificato nuovo: qualche minuto, intanto il gateway si ferma",
-            "reimposta-radio": "reimposto la radio: un paio di minuti, intanto il gateway si ferma"}
+            "reimposta-radio": "reimposto la radio: un paio di minuti, intanto il gateway si ferma",
+            "aggiorna-radio": "guardo se c'e' un firmware nuovo per la radio e, se c'e', lo installo: qualche minuto"}
 RE_ID_AZIONE = re.compile(r"^[0-9a-f]{16}$")
 AZIONE_SCADE_S = 30 * 60            # un comando arrivato a Raspberry spento: dopo mezz'ora non vale piu'
 ESITI = "azioni.json"               # gli ultimi esiti, per la pagina (li legge il ponte)
@@ -869,10 +870,242 @@ def azione_reimposta_radio(a: dict, reg: dict) -> Tuple[str, str]:
     return "fatto", "radio del gateway come all'installazione; le altre impostazioni scelte dall'app restano"
 
 
+# ---- Il firmware della radio del gateway (meshtasticd), aggiornato dalla pagina della rete (dalla 1.34.0) ----
+# Sul Raspberry meshtasticd resta fermo alla versione installata: gli aggiornamenti automatici non lo toccano, perche'
+# una versione nuova puo' cambiare la rete radio. Finora si aggiornava solo dal terminale (--aggiorna-meshtasticd, che
+# fa le stesse cose). Il comando "aggiorna-radio" lo fa dalla pagina, con due cautele in piu':
+# - una SERIE nuova (da 2.7 a 2.8) non si installa per sbaglio: va chiesta apposta ("serie_nuova"), perche' puo'
+#   cambiare il numero del nodo e le impostazioni; dentro la stessa serie basta il comando;
+# - se dopo l'aggiornamento la radio non riparte, torna la versione di prima. L'archivio da cui si scarica tiene solo
+#   l'ultima versione, e apt i pacchetti che non si possono piu' scaricare li cancella: il pacchetto della versione
+#   installata si tiene da parte qui (preso tra quelli che apt ha gia' scaricato, o scaricato finche' c'e').
+# In radio.json (lo legge il programma del gateway, per la pagina) la versione installata e quella che si puo' avere.
+RADIO = "radio.json"
+PACCHETTO_RADIO = "meshtasticd"
+SCORTA_RADIO = "meshtasticd-di-prima.deb"
+RADIO_OGNI_S = 3600.0
+ARCHIVIO_APT = os.environ.get("MESH2TAK_PROVA_ARCHIVIO_APT", "/var/cache/apt/archives")
+ATTESA_RADIO_NUOVA_S = float(os.environ.get("MESH2TAK_AGGIORNA_ATTESA_RADIO_NUOVA", "90"))
+ATTESA_RADIO_PRIMA_S = float(os.environ.get("MESH2TAK_AGGIORNA_ATTESA_RADIO_PRIMA", "5"))
+APT = ["apt-get", "-o", "Acquire::Retries=3", "-o", "Acquire::http::Timeout=30", "-o", "Acquire::https::Timeout=30",
+       "-o", "DPkg::Lock::Timeout=600"]
+
+
+def esegui_c(comando: List[str], attesa: float = 120, cartella: Optional[str] = None) -> subprocess.CompletedProcess:
+    """Come esegui, ma con i messaggi in inglese (si leggono) e senza domande."""
+    ambiente = dict(os.environ, LC_ALL="C", LANG="C", DEBIAN_FRONTEND="noninteractive")
+    try:
+        return subprocess.run(comando, capture_output=True, text=True, errors="replace", timeout=attesa,
+                              stdin=subprocess.DEVNULL, env=ambiente, cwd=cartella)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(comando, 124, "", f"{comando[0]}: non ha finito in {attesa:.0f} s")
+    except OSError as e:
+        return subprocess.CompletedProcess(comando, 127, "", f"{comando[0]}: {e}")
+
+
+def versione_radio() -> str:
+    """La versione installata di meshtasticd; vuoto se non c'e' (gateway con la radio USB) o se e' rimasto a meta'."""
+    r = esegui_c(["dpkg-query", "-W", "-f=${db:Status-Abbrev}|${Version}", PACCHETTO_RADIO], 30)
+    stato, _, versione = (r.stdout or "").strip().partition("|")
+    return versione.strip() if r.returncode == 0 and stato.strip()[1:2] == "i" else ""
+
+
+def candidata_radio() -> str:
+    """La versione che apt installerebbe adesso (quella dell'ultimo elenco scaricato); vuoto se non si sa."""
+    r = esegui_c(["apt-cache", "policy", PACCHETTO_RADIO], 60)
+    m = re.search(r"^\s*Candidate:\s*(\S+)", r.stdout or "", re.M)
+    return m.group(1) if r.returncode == 0 and m and m.group(1) != "(none)" else ""
+
+
+def serie_radio(versione: str) -> str:
+    """'2.7' da '2.7.26.54e0d8d~...': dentro una serie le radio restano quelle che sono."""
+    m = re.match(r"^(?:\d+:)?(\d+)\.(\d+)", versione)
+    return f"{m.group(1)}.{m.group(2)}" if m else ""
+
+
+def corta(versione: str) -> str:
+    """Per i messaggi: '2.7.26' da '2.7.26.54e0d8d~obs...'."""
+    m = re.match(r"^(?:\d+:)?(\d+\.\d+\.\d+)", versione)
+    return m.group(1) if m else versione[:40]
+
+
+def da_a(prima: str, dopo: str) -> str:
+    """'dalla 2.7.26 alla 2.7.27'; per intero quando cambia solo il pacchetto (stesso firmware, rifatto)."""
+    if corta(prima) == corta(dopo):
+        return f"dalla {prima[:60]} alla {dopo[:60]}"
+    return f"dalla {corta(prima)} alla {corta(dopo)}"
+
+
+def piu_nuova(a: str, b: str) -> bool:
+    return bool(a and b) and esegui_c(["dpkg", "--compare-versions", a, "gt", b], 30).returncode == 0
+
+
+def versione_del_pacchetto(percorso: str) -> str:
+    r = esegui_c(["dpkg-deb", "-f", percorso, "Version"], 30)
+    return (r.stdout or "").strip() if r.returncode == 0 else ""
+
+
+def metti_da_parte(percorso: str) -> str:
+    scorta = os.path.join(STATO_DIR, SCORTA_RADIO)
+    os.makedirs(STATO_DIR, exist_ok=True)
+    shutil.copyfile(percorso, scorta + ".nuovo")
+    os.chmod(scorta + ".nuovo", 0o644)
+    os.replace(scorta + ".nuovo", scorta)
+    return scorta
+
+
+def pacchetto_di_prima(versione: str, scarica_se_manca: bool = False) -> str:
+    """Il pacchetto della versione installata, tenuto da parte: quello gia' messo qui, o uno che apt ha ancora tra i
+    suoi scaricati, o (scarica_se_manca) scaricato adesso, finche' l'archivio lo offre. Vuoto se non c'e'."""
+    scorta = os.path.join(STATO_DIR, SCORTA_RADIO)
+    if os.path.isfile(scorta) and versione_del_pacchetto(scorta) == versione:
+        return scorta
+    try:
+        nomi = sorted(n for n in os.listdir(ARCHIVIO_APT) if n.startswith(PACCHETTO_RADIO + "_") and n.endswith(".deb"))
+    except OSError:
+        nomi = []
+    for nome in nomi:
+        percorso = os.path.join(ARCHIVIO_APT, nome)
+        if os.path.isfile(percorso) and not os.path.islink(percorso) and versione_del_pacchetto(percorso) == versione:
+            try:
+                return metti_da_parte(percorso)
+            except OSError:
+                return percorso
+    if not scarica_se_manca:
+        return ""
+    import tempfile
+    os.makedirs(STATO_DIR, exist_ok=True)
+    for vecchia in os.listdir(STATO_DIR):          # lasciate da uno scaricamento interrotto
+        if vecchia.startswith(".scarico-"):
+            shutil.rmtree(os.path.join(STATO_DIR, vecchia), ignore_errors=True)
+    cartella = tempfile.mkdtemp(prefix=".scarico-", dir=STATO_DIR)
+    try:
+        r = esegui_c(APT + ["download", f"{PACCHETTO_RADIO}={versione}"], 600, cartella=cartella)
+        for nome in sorted(os.listdir(cartella)) if r.returncode == 0 else []:
+            percorso = os.path.join(cartella, nome)
+            if (nome.endswith(".deb") and os.path.isfile(percorso) and not os.path.islink(percorso)
+                    and versione_del_pacchetto(percorso) == versione):
+                registra(f"messo da parte il pacchetto di meshtasticd {versione}, per poter tornare indietro")
+                return metti_da_parte(percorso)
+    except OSError:
+        pass
+    finally:
+        shutil.rmtree(cartella, ignore_errors=True)
+    return ""
+
+
+def nota_radio(forza: bool = False) -> None:
+    """Scrive per la pagina la versione installata e quella disponibile; al massimo una volta all'ora, o quando
+    cambia quella installata. L'elenco delle versioni lo aggiorna il Raspberry da se' una volta al giorno (e il
+    comando della pagina prima di decidere). Non deve mai fermare il resto: un errore qui si scrive e basta."""
+    try:
+        prima = leggi_json(RADIO)
+        installata = versione_radio()
+        if (not forza and (prima.get("installata") or "") == installata
+                and 0 <= time.time() - float(prima.get("controllato") or 0) < RADIO_OGNI_S):
+            return
+        disponibile = candidata_radio() if installata else ""
+        nuova = piu_nuova(disponibile, installata)
+        scrivi_json(RADIO, {"formato": 1, "installata": installata or None,
+                            "disponibile": disponibile if nuova else None,
+                            "serie_nuova": nuova and serie_radio(disponibile) != serie_radio(installata),
+                            "ritorno": bool(installata and pacchetto_di_prima(installata, scarica_se_manca=True)),
+                            "controllato": int(time.time())})
+    except Exception as e:  # noqa
+        registra_una_volta(f"firmware della radio: non riesco a guardare le versioni ({e})")
+
+
+def radio_risponde(attesa: float) -> bool:
+    """meshtasticd e' attivo e accetta collegamenti, li' dove si collega il programma del gateway."""
+    import socket
+    m = re.match(r"^tcp:([^:\s]+):(\d{2,5})$", configurazione().get("meshtastic", "collegamento", fallback="").strip())
+    dove = (m.group(1), int(m.group(2))) if m else ("127.0.0.1", 4403)
+    fine = time.time() + attesa
+    while True:
+        if esegui(["systemctl", "is-active", "--quiet", PACCHETTO_RADIO], 30).returncode == 0:
+            try:
+                socket.create_connection(dove, timeout=3).close()
+                return True
+            except OSError:
+                pass
+        if time.time() >= fine:
+            return False
+        time.sleep(min(3.0, max(0.2, attesa / 10)))
+
+
+def rimetti(prima: str, pacchetto: str) -> Tuple[bool, bool]:
+    """Reinstalla la versione di prima dal pacchetto tenuto da parte: (rimessa, la radio risponde)."""
+    r = esegui_c(["dpkg", "-i", "--force-confold", "--force-downgrade", pacchetto], 900)
+    registra((r.stdout or "") + (r.stderr or ""))
+    esegui(["systemctl", "restart", PACCHETTO_RADIO], 180)
+    rimessa = r.returncode == 0 and versione_radio() == prima
+    return rimessa, rimessa and radio_risponde(ATTESA_RADIO_NUOVA_S)
+
+
+def azione_aggiorna_radio(a: dict, reg: dict) -> Tuple[str, str]:
+    prima = versione_radio()
+    if not prima:
+        raise Errore("su questo gateway non c'e' meshtasticd (ha la radio USB, o il pacchetto e' rimasto a meta': "
+                     "leggi il registro): il firmware di una radio USB si aggiorna collegandola a un computer")
+    rispondeva = radio_risponde(ATTESA_RADIO_PRIMA_S)
+    registra(f"meshtasticd installato: {prima}" + ("" if rispondeva else " (la radio adesso non risponde)"))
+    esegui_c(["apt-mark", "unhold", PACCHETTO_RADIO], 60)
+    try:
+        r = esegui_c(APT + ["update", "-q"], 900)
+        registra((r.stdout or "") + (r.stderr or ""))
+        if r.returncode != 0:
+            raise Errore("non riesco a leggere l'elenco delle versioni (il Raspberry e' collegato a internet?): "
+                         f"resta la {corta(prima)}")
+        nuova = candidata_radio()
+        if not piu_nuova(nuova, prima):
+            return "fatto", (f"il firmware della radio e' gia' all'ultima versione stabile ({corta(prima)}): "
+                             "niente da fare")
+        if serie_radio(nuova) != serie_radio(prima) and a["valori"].get("serie_nuova") is not True:
+            return "errore", (f"la versione disponibile e' la {corta(nuova)}, di una serie nuova (ora c'e' la "
+                              f"{corta(prima)}): puo' cambiare il numero della radio sulla rete e le sue impostazioni. "
+                              "Non l'ho installata: va chiesta apposta dalla pagina")
+        di_prima = pacchetto_di_prima(prima)
+        r = esegui_c(APT + ["install", "-y", "-q", "--only-upgrade", "-o", "Dpkg::Options::=--force-confold",
+                            PACCHETTO_RADIO], 1500)
+        registra((r.stdout or "") + (r.stderr or ""))
+        dopo = versione_radio()
+        if dopo == prima:
+            # non installata: e' rimasta quella di prima (se intanto si e' fermata, riparte)
+            if rispondeva and not radio_risponde(10):
+                esegui(["systemctl", "restart", PACCHETTO_RADIO], 180)
+            raise Errore(f"l'aggiornamento alla {corta(nuova)} non e' riuscito ({ultima_riga(r.stdout + r.stderr)}): "
+                         f"resta la {corta(prima)}")
+        if dopo:
+            esegui(["systemctl", "restart", PACCHETTO_RADIO], 180)
+            if radio_risponde(ATTESA_RADIO_NUOVA_S):
+                return "fatto", (f"firmware della radio aggiornato {da_a(prima, dopo)}: il gateway si ricollega "
+                                 "da solo entro un minuto")
+            if not rispondeva:
+                # non funzionava gia' prima: tornare indietro non serve (magari l'aggiornamento era per questo)
+                return "errore", (f"firmware aggiornato {da_a(prima, dopo)}, ma la radio non risponde, come gia' prima "
+                                  "dell'aggiornamento: leggi il registro")
+            guasto = f"con la {corta(dopo)} la radio non ripartiva"
+        else:
+            guasto = f"l'aggiornamento alla {corta(nuova)} si e' fermato a meta' ({ultima_riga(r.stdout + r.stderr)})"
+        registra(guasto)
+        if not di_prima:
+            return "errore", (f"{guasto}, e il pacchetto della {corta(prima)} sul Raspberry non c'e' piu': "
+                              "leggi il registro")
+        rimessa, risponde = rimetti(prima, di_prima)
+        if rimessa and risponde:
+            return "errore", f"{guasto}: ho rimesso la {corta(prima)}, e il gateway funziona come prima"
+        if rimessa:
+            return "errore", f"{guasto}: ho rimesso la {corta(prima)}, ma la radio non risponde: leggi il registro"
+        return "errore", f"{guasto}, e non sono riuscito a rimettere la {corta(prima)}: leggi il registro"
+    finally:
+        esegui_c(["apt-mark", "hold", PACCHETTO_RADIO], 60)
+        nota_radio(forza=True)
+
+
 FUNZIONI: Dict[str, Callable[[dict, dict], Tuple[str, str]]] = {
     "riavvia-programma": azione_riavvia_programma, "riavvia-radio": azione_riavvia_radio,
     "registro": azione_registro, "impostazioni": azione_impostazioni, "certificato": azione_certificato,
-    "reimposta-radio": azione_reimposta_radio}
+    "reimposta-radio": azione_reimposta_radio, "aggiorna-radio": azione_aggiorna_radio}
 
 
 def principale() -> int:
@@ -896,6 +1129,13 @@ def principale() -> int:
                                         " si e' interrotto (Raspberry spento o riavviato?)"))
     if chiudi_interrotte():
         return 0                               # il Raspberry sta per riavviarsi: il resto dopo
+    try:
+        return comandi_e_aggiornamenti(stato, installata)
+    finally:
+        nota_radio()                           # (1.34.0) dopo i comandi: puo' scaricare, e nessuno deve aspettare
+
+
+def comandi_e_aggiornamenti(stato: dict, installata: Optional[str]) -> int:
     reg = leggi_registrazione()
     if reg is not None and esegui_azioni(reg):
         return 0                               # il Raspberry si riavvia: il resto al prossimo giro

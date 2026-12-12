@@ -10,7 +10,8 @@ arrivano in ATAK e in sala operativa, e la chat e gli oggetti della sala operati
 - **Raspberry Pi** con una radio Meshtastic (via USB o una scheda LoRa sui pin): `mesh2tak.py` porta i
   pacchetti della radio al TAK Server e ritorno. L'installatore prepara il Raspberry da zero e la radio del gateway
   ("Gateway CNSAS Nome") con solo il canale della squadra; dalla 1.13.0 gli aggiornamenti non toccano più la radio
-  (resta quello che si sceglie dall'app), finché non si sceglie "Reimposta la radio".
+  (resta quello che si sceglie dall'app), finché non si sceglie "Reimposta la radio". Il firmware della radio sul
+  Raspberry (meshtasticd) resta fermo alla versione installata e, dalla 1.34.0, si aggiorna dalla pagina della rete.
 - **Server infra-TAK**: `rete-meshtastic.sh` aggiunge la pagina della rete (dietro Authentik, solo
   amministratori) con lo stato di tutti i gateway, le radio sentite, gli avvisi per email e gli aggiornamenti.
   I Raspberry arrivano con un tunnel SSH aperto da loro: a casa non si apre nessuna porta.

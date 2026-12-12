@@ -3,6 +3,15 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.34.0
+
+- **Il firmware della radio del gateway si aggiorna dalla pagina della rete.** In «Gestisci il Raspberry» c'è la sezione «Firmware della radio»: dice la versione di meshtasticd che il gateway ha e se ne è uscita una nuova, e un pulsante la installa. Finora si faceva solo dal terminale del Raspberry (`--aggiorna-meshtasticd`, che resta).
+- Il firmware resta fermo alla versione installata, come prima: gli aggiornamenti automatici non lo toccano e si aggiorna solo quando lo si chiede. Durante l'aggiornamento il gateway si ferma per qualche minuto.
+- Una **serie nuova** (per esempio da 2.7 a 2.8) non si installa per sbaglio: la pagina lo dice e chiede una conferma a parte, perché può cambiare il numero con cui la radio compare sulla rete e le sue impostazioni. Dentro la stessa serie basta il pulsante.
+- Se con la versione nuova la radio non riparte, il Raspberry rimette quella di prima: ne tiene da parte il pacchetto. Se l'aggiornamento non riesce (niente internet, archivio che non risponde) resta tutto com'era.
+- Vale anche dalla pagina di un altro server con tutte le funzioni (1.31.0). Un gateway con la radio collegata con il cavo USB non ha meshtasticd: la pagina lo dice.
+- Vanno aggiornati il server della rete e i gateway.
+
 ## 1.33.0
 
 - **Dentro uno stack la pagina della rete scrive con il suo carattere.** Se l'aspetto dello stack elenca i file dei suoi caratteri (`caratteri` in `marca/tema.json`), il server li copia accanto alla pagina e la pagina li prende da lì: niente viene scaricato da internet. Vale anche per il carattere a larghezza fissa di indirizzi, chiavi e comandi (`carattere_fisso`).

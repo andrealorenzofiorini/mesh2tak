@@ -154,7 +154,7 @@ RE_ID_RADIO = re.compile(r"^![0-9a-f]{8}$")
 # Dalla 1.13.0, "Gestisci il Raspberry": comandi che il Raspberry fa da se' (mesh2tak-aggiorna, root). Il server li
 # scrive nella registrazione del ponte e lo avvisa dal tunnel; il certificato nuovo il Raspberry lo scarica via SSH.
 AZIONI_PONTE = ("riavvia-programma", "riavvia-radio", "riavvia-raspberry", "registro", "impostazioni",
-                "reimposta-radio")
+                "reimposta-radio", "aggiorna-radio")
 AZIONI_DURATA_S = 3600                  # nella registrazione per un'ora (il Raspberry ne fa solo di mezz'ora)
 AZIONI_MAX = 10
 CERTIFICATO_PONTE_SCADE_S = 24 * 3600   # certificato consegnato o no: dopo un giorno via dal server

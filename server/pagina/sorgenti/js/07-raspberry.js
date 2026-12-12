@@ -2,7 +2,8 @@
 // tunnel; il Raspberry lo fa da se' (da root) e scrive com'e' andata nel suo stato, che questa pagina legge
 const NOMI_COMANDI = {"riavvia-programma": "Riavvio del programma", "riavvia-radio": "Riavvio della radio",
                       "riavvia-raspberry": "Riavvio del Raspberry", registro: "Registro", impostazioni: "Impostazioni",
-                      certificato: "Certificato nuovo", "reimposta-radio": "Radio come all'installazione"};
+                      certificato: "Certificato nuovo", "reimposta-radio": "Radio come all'installazione",
+                      "aggiorna-radio": "Firmware della radio"};
 const STATI_COMANDI = {in_corso: "in corso", fatto: "fatto", errore: "non riuscito", scaduto: "scaduto"};
 const SQUADRE_IT = [["White", "Bianco"], ["Yellow", "Giallo"], ["Orange", "Arancione"], ["Magenta", "Magenta"],
                     ["Red", "Rosso"], ["Maroon", "Bordeaux"], ["Purple", "Viola"], ["Dark Blue", "Blu scuro"],
@@ -21,7 +22,73 @@ function statoRaspberry(testo, esito) {
   s.dataset.esito = esito || "";
 }
 
+// "2.7.26" da "2.7.26.54e0d8d~obs...": la versione come la si legge sul sito di Meshtastic
+function versioneFirmware(v) {
+  const m = /^(?:\d+:)?(\d+\.\d+\.\d+)/.exec(String(v || ""));
+  return m ? m[1] : String(v || "?");
+}
+
+// Dalla 1.34.0: il firmware della radio del gateway (meshtasticd sul Raspberry) si aggiorna da qui. Il Raspberry dice
+// la versione che ha e quella che c'e'; una serie nuova (da 2.7 a 2.8) si installa solo chiedendola apposta.
+function disegnaFirmware() {
+  const a = raspberryAperto;
+  const z = document.getElementById("raspberry-firmware");
+  if (!a || !z) return;
+  const d = datiPonte(a.p.nome);
+  if (!d) return;                    // ponte che riparte: resta quello che si sapeva
+  const r = d.sistema && d.sistema.radio;
+  if (!r || !r.installata) {
+    const nuovo = d.sistema && d.sistema.comandi && confronta(d.versione || "0", "1.34.0") >= 0;
+    const nota = r ? "Su questo gateway la radio è collegata con il cavo USB: il suo firmware si aggiorna " +
+                     "collegandola a un computer."
+                   : (nuovo ? "Il Raspberry non ha ancora detto che firmware ha: lo dice entro pochi minuti."
+                            : "Il firmware della radio si aggiorna da qui quando il gateway è alla versione 1.34.0 " +
+                              "o successiva.");
+    z.replaceChildren(el("p", "nota", nota));
+    return;
+  }
+  const ha = versioneFirmware(r.installata), nuova = r.disponibile ? versioneFirmware(r.disponibile) : "";
+  const serie = !!(r.disponibile && r.serie_nuova);
+  const riga = el("p", "spiegazione");
+  riga.append(el("b", null, "Firmware " + ha), ". ");
+  if (!r.disponibile) {
+    riga.append("Nessuna versione nuova: il Raspberry controlla una volta al giorno. Il pulsante controlla subito e, " +
+                "se ne è uscita una, la installa.");
+  } else if (serie) {
+    riga.append("C'è la " + nuova + ", di una serie nuova: può cambiare il numero con cui la radio del gateway " +
+                "compare sulla rete e le sue impostazioni. Si installa quando si aggiornano anche le altre radio, " +
+                "non per conto suo.");
+  } else if (nuova === ha) {         // stesso firmware, pacchetto rifatto da chi lo pubblica
+    riga.append("È uscita una revisione dello stesso firmware (" + r.disponibile + "): per le radio non cambia " +
+                "niente.");
+  } else {
+    riga.append("C'è la " + nuova + ", della stessa serie: le altre radio continuano a parlarci.");
+  }
+  const testo = serie ? "Installa la serie nuova (" + nuova + ")" :
+                (!nuova ? "Controlla e aggiorna" : (nuova === ha ? "Installa la revisione" : "Aggiorna alla " + nuova));
+  const b = el("button", "bottone secondario piccolo", testo);
+  b.type = "button";
+  b.disabled = a.occupato;
+  b.addEventListener("click", () => {
+    const ferma = "il gateway si ferma per qualche minuto: fallo quando non ci sono interventi. ";
+    const torna = r.ritorno ? "Se con la versione nuova la radio non riparte, torna quella di adesso. " : "";
+    const domanda = serie ? "La " + nuova + " è di una serie nuova: può cambiare il numero della radio sulla rete " +
+                            "e le sue impostazioni, e va installata insieme alle altre radio. " + maiuscola(ferma) +
+                            torna + "Installo la " + nuova + "?"
+                  : (nuova ? maiuscola(ferma) + torna + "Aggiorno il firmware della radio?"
+                           : "Controllo se è uscita una versione nuova della stessa serie e, se c'è, la installo: " +
+                             ferma + torna + "Procedo?");
+    if (raspberryAperto !== a || !window.confirm(domanda)) return;
+    const richiesta = {nome: a.p.nome, azione: "aggiorna-radio"};
+    if (serie) richiesta.valori = {serie_nuova: true};
+    comandoRaspberry("aggiorna-radio", NOMI_COMANDI["aggiorna-radio"], () => manda("gestisci-ponte", richiesta),
+                     40 * 60);
+  });
+  z.replaceChildren(riga, b);
+}
+
 function disegnaComandi() {
+  disegnaFirmware();
   const a = raspberryAperto;
   const z = document.getElementById("raspberry-comandi");
   if (!a || !z) return;
@@ -328,6 +395,11 @@ function apriRaspberry(p) {
     zonaCertificato.append(el("h3", null, "Certificato del TAK Server"), moduloCertificatoPonte(a, d));
   }
 
+  const zonaFirmware = el("div");
+  const firmware = el("div");
+  firmware.id = "raspberry-firmware";
+  zonaFirmware.append(el("h3", null, "Firmware della radio"), firmware);
+
   const zonaRadio = el("div");
   zonaRadio.append(el("h3", null, "Radio del gateway"),
                    el("p", "spiegazione", "Gli aggiornamenti lasciano la radio com'è. Questo la rimette come la prepara " +
@@ -350,7 +422,7 @@ function apriRaspberry(p) {
   chiudi.addEventListener("click", () => document.getElementById("raspberry").close());
   const fondo = el("div", "pulsanti");
   fondo.append(chiudi);
-  dentro.replaceChildren(titolo, chi, spiega, zonaRiavvii, zonaRegistro, zonaImpostazioni, zonaCertificato, zonaRadio,
+  dentro.replaceChildren(titolo, chi, spiega, zonaRiavvii, zonaRegistro, zonaImpostazioni, zonaCertificato, zonaFirmware, zonaRadio,
                          zonaComandi, stato, fondo);
   disegnaComandi();
   document.getElementById("raspberry").showModal();

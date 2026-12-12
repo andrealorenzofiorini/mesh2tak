@@ -421,6 +421,19 @@ def controlla_certificato_ponte(d) -> dict:
     return {"nome_pacchetto": nome_pacchetto, "pacchetto": pacchetto, "password": password, "host": host}
 
 
+def valori_del_comando(cosa: str, valori) -> Optional[dict]:
+    """Quello che accompagna un comando per il gateway: le impostazioni da cambiare o, dalla 1.34.0, il permesso di
+    installare una serie nuova del firmware della radio (senza, il Raspberry si ferma alla serie che ha). Per gli
+    altri comandi niente."""
+    if cosa == "impostazioni":
+        return valida_impostazioni_ponte(valori)
+    if cosa == "aggiorna-radio" and valori is not None:
+        if valori != {"serie_nuova": True}:
+            raise Errore("richiesta non valida: ricarica la pagina")
+        return {"serie_nuova": True}
+    return None
+
+
 def valida_impostazioni_ponte(d) -> dict:
     """Le impostazioni del ponte da cambiare (dalla 1.13.0): solo quelle previste, nei loro limiti."""
     if not isinstance(d, dict) or not d:
@@ -505,8 +518,7 @@ def leggi_lavoro(percorso: str) -> Optional[dict]:
                 lavoro["cosa"] = str(dati.get("cosa") or "")
                 if lavoro["cosa"] not in AZIONI_PONTE:
                     return None
-                lavoro["valori"] = (valida_impostazioni_ponte(dati.get("valori")) if lavoro["cosa"] == "impostazioni"
-                                    else None)
+                lavoro["valori"] = valori_del_comando(lavoro["cosa"], dati.get("valori"))
             else:
                 lavoro["impostazioni"] = controlla_certificato_ponte(dati.get("impostazioni"))
         except Errore:

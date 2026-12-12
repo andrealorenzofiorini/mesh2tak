@@ -20,7 +20,11 @@ class Sistema:
     REGISTRO = "/var/lib/mesh2tak-aggiorna/registro.txt"
     SVEGLIA_AGGIORNA = "/etc/systemd/system/mesh2tak-aggiorna.path"
     NOMI_AZIONI = ("riavvia-programma", "riavvia-radio", "riavvia-raspberry", "registro", "impostazioni", "certificato",
-                   "reimposta-radio")
+                   "reimposta-radio", "aggiorna-radio")
+    # dalla 1.34.0: la versione di meshtasticd (il programma della radio) installata e quella che si puo' avere; la
+    # scrive mesh2tak-aggiorna, e dalla pagina della rete si aggiorna con il comando "aggiorna-radio"
+    RADIO = "/var/lib/mesh2tak-aggiorna/radio.json"
+    RE_VERSIONE_RADIO = re.compile(r"^[0-9][0-9A-Za-z.+~:-]{0,59}\Z")      # la versione di un pacchetto Debian
     STATI_AZIONI = ("in_corso", "fatto", "errore", "scaduto")
     AVVISO_LOG_S = 600.0               # nel registro al massimo una riga ogni 10 minuti sulla corrente
 
@@ -136,7 +140,21 @@ class Sistema:
             registro = {"quando": round(st.st_mtime), "byte": st.st_size}
         except OSError:
             pass
-        return {"avvio": avvio, "acceso_dal": acceso_dal, "alimentazione": alimentazione, "disco": disco,
+        radio = None
+        try:
+            r = json.loads(self._leggi(self.RADIO) or "null")
+        except ValueError:
+            r = None
+        versione = (lambda v: v if isinstance(v, str) and self.RE_VERSIONE_RADIO.match(v) else None)
+        # None: non si sa ancora (o il Raspberry non e' alla 1.34.0); "installata" None: niente meshtasticd, radio USB
+        if isinstance(r, dict) and "installata" in r and (r["installata"] is None or versione(r["installata"])):
+            installata = r["installata"]
+            radio = {"installata": installata, "disponibile": versione(r.get("disponibile")) if installata else None,
+                     "serie_nuova": bool(installata) and r.get("serie_nuova") is True,
+                     "ritorno": bool(installata) and r.get("ritorno") is True,
+                     "controllato": (round(r["controllato"]) if isinstance(r.get("controllato"), (int, float))
+                                     and not isinstance(r["controllato"], bool) else None)}
+        return {"avvio": avvio, "acceso_dal": acceso_dal, "alimentazione": alimentazione, "disco": disco, "radio": radio,
                 "protezioni": protezioni, "scorta": scorta, "aggiornabile": os.path.exists(self._p(self.TIMER_AGGIORNA)),
                 "aggiornamento": aggiornamento, "comandi": os.path.exists(self._p(self.SVEGLIA_AGGIORNA)),
                 "azioni": self._azioni(), "registro": registro}
