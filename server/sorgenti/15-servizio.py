@@ -786,6 +786,8 @@ FILE_PAGINA = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": (
                "/ponti.json": ("ponti.json", "application/json; charset=utf-8"),
                "/icone-mappa.json": ("icone-mappa.json", "application/json; charset=utf-8")}
 RE_FIGURA_ICONA = re.compile(r"^/icone/([a-z0-9-]{1,40})\.png$")
+# (1.33.0) i caratteri che lo stack da' alla pagina: solo i file che il server ha messo in quella cartella
+RE_CARATTERE_PAGINA = re.compile(r"^/caratteri/([A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2)$")
 RE_REGISTRAZIONE = re.compile(r"^/accesso/([0-9a-f]{64})\.json$")
 # per ogni gateway, come in Caddy: indirizzo sulla pagina -> indirizzo sul gateway, corpo massimo, attesa massima
 RE_DEL_PONTE = re.compile(r"^/(stato|storico|copertura)/([a-z0-9-]{1,20})\.json$|^/registro/([a-z0-9-]{1,20})\.txt$|"
@@ -867,6 +869,9 @@ def gestore_per(servizio: Servizio):
             m = RE_FIGURA_ICONA.match(percorso)
             if m:
                 return self._file(P(f"{ICONE_SITO}/{m.group(1)}.png"), "image/png", "public, max-age=86400")
+            m = RE_CARATTERE_PAGINA.match(percorso)
+            if m:
+                return self._file(P(f"{CARATTERI_SITO}/{m.group(1)}"), "font/woff2", "public, max-age=2592000")
             if RE_DEL_PONTE.match(percorso):
                 return self._al_ponte(percorso, utente)
             return self._manda(404, {"errore": "non trovato"})

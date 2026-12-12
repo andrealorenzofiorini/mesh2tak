@@ -3,6 +3,14 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.33.0
+
+- **Dentro uno stack la pagina della rete scrive con il suo carattere.** Se l'aspetto dello stack elenca i file dei suoi caratteri (`caratteri` in `marca/tema.json`), il server li copia accanto alla pagina e la pagina li prende da lì: niente viene scaricato da internet. Vale anche per il carattere a larghezza fissa di indirizzi, chiavi e comandi (`carattere_fisso`).
+- Se un file manca o non è un carattere, il server lo dice e la pagina prende il resto dell'aspetto, scrivendo con i caratteri del dispositivo.
+- **Dentro uno stack i segni di stato sono solo pallini**: verde a posto, giallo da guardare, rosso problema, anello spento, come nelle altre sue pagine. La parola resta sempre accanto.
+- Accanto a infra-TAK, o con uno stack che non dà il suo aspetto, non cambia niente: i caratteri di prima, e cerchio, rombo e triangolo.
+- Come per l'aspetto: dopo aver aggiornato lo stack basta «Aggiorna il server». Cambia solo il server della rete; i gateway no.
+
 ## 1.32.0
 
 - **Dentro uno stack la pagina della rete prende il suo aspetto.** Se lo stack pubblica l'aspetto delle sue pagine (`marca/tema.json` nella sua cartella), la pagina della rete lo usa al posto del suo, così è uguale alla console e al login: colori (una o due serie di nove), carattere e grandezza del testo, arrotondamento dei riquadri, e la figura della pagina, nella scheda del browser e accanto al titolo. Cambia anche la forma: titolo nel colore del testo, stato della rete in una pillola, gateway e ripetitori in riquadri, pulsanti e campi come nelle altre pagine dello stack.

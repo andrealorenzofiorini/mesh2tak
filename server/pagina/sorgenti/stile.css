@@ -462,7 +462,8 @@ dialog ul { padding-left: 1.2rem; }
 
 /* ---- Dentro uno stack che da' alla pagina il suo aspetto (dalla 1.32.0) ----
    Il server mette data-ospite su <html> e, in fondo alla testata, i colori e le misure dello stack: carattere
-   (--testo, --titoli), grandezza del testo (--corpo), arrotondamento dei riquadri (--raggio). Qui la pagina prende la
+   (--testo, --titoli; dalla 1.33.0 --fisso e i file dei caratteri), grandezza del testo (--corpo), arrotondamento
+   dei riquadri (--raggio). Qui la pagina prende la
    forma delle altre pagine dello stack: titolo nel colore del testo con accanto la figura della pagina, stato in una
    pillola, gateway e ripetitori in riquadri, pulsanti e campi arrotondati. Senza data-ospite non cambia niente. */
 .icona-ospite { display: none; }
@@ -508,4 +509,10 @@ html[data-ospite] textarea { border-color: var(--nebbia); border-radius: calc(va
 html[data-ospite] .mappa { border-radius: var(--raggio, 12px); }
 html[data-ospite] dialog { border: 1px solid var(--nebbia); border-radius: var(--raggio, 12px); }
 html[data-ospite] footer { font-size: 0.86rem; }
+/* (1.33.0) Nelle pagine dello stack i segni di stato sono solo pallini: verde a posto, giallo da guardare, rosso
+   problema, anello spento. La parola e' sempre accanto. Senza data-ospite restano cerchio, rombo e triangolo. */
+html[data-ospite] .semaforo[data-livello="attenzione"], html[data-ospite] .semaforo[data-livello="problema"] {
+  border-radius: 50%; transform: none; clip-path: none; }
+/* indirizzi, chiavi e comandi: il carattere a larghezza fissa dello stack, se ne da' uno */
+html[data-ospite] code, html[data-ospite] pre, html[data-ospite] kbd { font-family: var(--fisso, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
 

@@ -302,6 +302,129 @@ def test_aspetto_scritto_male_la_pagina_resta_la_sua_e_lo_dice(stack, tema, figu
     assert pagina_scritta(stack, "icona.svg") == rete.risorsa("icona.svg", rete.ICONA_B64).decode()
 
 
+# ---- 1.33.0: i caratteri dello stack sulla pagina della rete, e solo pallini ----
+
+WOFF2 = b"wOF2" + bytes(range(256)) * 4            # quanto basta: comincia come un woff2
+CARATTERI = [{"famiglia": "Atkinson Hyperlegible Next", "file": "caratteri/Testo-wght.woff2", "peso": "200 800"},
+             {"famiglia": "Atkinson Hyperlegible Mono", "file": "caratteri/Fisso-wght.woff2", "peso": "200 800"}]
+TEMA_CON_I_CARATTERI = dict(TEMA, carattere='"Atkinson Hyperlegible Next",system-ui,sans-serif',
+                            carattere_fisso='"Atkinson Hyperlegible Mono",ui-monospace,monospace', caratteri=CARATTERI)
+
+
+def scrivi_caratteri_dello_stack(stack, nomi=("Testo-wght.woff2", "Fisso-wght.woff2"), dati=WOFF2):
+    cartella = stack.radice / STACK.lstrip("/") / "marca" / "caratteri"
+    cartella.mkdir(parents=True, exist_ok=True)
+    for nome in nomi:
+        (cartella / nome).write_bytes(dati)
+
+
+def caratteri_della_pagina(stack):
+    cartella = stack.radice / rete.CARATTERI_SITO.lstrip("/")
+    return sorted(p.name for p in cartella.iterdir()) if cartella.is_dir() else []
+
+
+def test_i_caratteri_dello_stack_arrivano_sulla_pagina(stack):
+    scrivi_tema(stack, TEMA_CON_I_CARATTERI)
+    scrivi_caratteri_dello_stack(stack)
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    assert "non si puo' usare" not in uscita and "non si possono usare" not in uscita
+    testa = pagina_scritta(stack).split("</head>")[0]
+    # i file stanno accanto alla pagina, e la pagina li prende da se stessa: niente da internet
+    assert caratteri_della_pagina(stack) == ["Fisso-wght.woff2", "Testo-wght.woff2"]
+    assert (stack.radice / rete.CARATTERI_SITO.lstrip("/") / "Testo-wght.woff2").read_bytes() == WOFF2
+    assert ('@font-face{font-family:"Atkinson Hyperlegible Next";font-style:normal;font-weight:200 800;font-display:swap;'
+            'src:url("caratteri/Testo-wght.woff2") format("woff2")}') in testa
+    assert 'src:url("caratteri/Fisso-wght.woff2") format("woff2")}' in testa
+    assert "http://" not in testa.split('id="tema-ospite"')[1] and "https://" not in testa.split('id="tema-ospite"')[1]
+    assert ':root{--testo:"Atkinson Hyperlegible Next",system-ui,sans-serif;--titoli:"Atkinson Hyperlegible Next",system-ui,' \
+           'sans-serif;--fisso:"Atkinson Hyperlegible Mono",ui-monospace,monospace;--corpo:15px;' in testa
+    assert "html[data-ospite] code, html[data-ospite] pre, html[data-ospite] kbd { font-family: var(--fisso," in testa
+    # un carattere tolto dall'aspetto si toglie anche dalla pagina; tolto l'aspetto, non ne resta nessuno
+    scrivi_tema(stack, dict(TEMA_CON_I_CARATTERI, caratteri=CARATTERI[:1]))
+    assert stack.installa()[0] == 0
+    assert caratteri_della_pagina(stack) == ["Testo-wght.woff2"]
+    assert "Fisso-wght.woff2" not in pagina_scritta(stack)
+    (stack.radice / STACK.lstrip("/") / "marca" / "tema.json").unlink()
+    assert stack.installa()[0] == 0
+    assert caratteri_della_pagina(stack) == [] and "@font-face" not in pagina_scritta(stack).split("</head>")[0].split("</style>")[-1]
+
+
+def test_un_aspetto_senza_caratteri_resta_quello_di_prima(stack):
+    """Uno stack che pubblica l'aspetto di prima (senza "caratteri"): niente file e niente @font-face."""
+    scrivi_tema(stack, TEMA)
+    assert stack.installa()[0] == 0
+    assert caratteri_della_pagina(stack) == []
+    assert "@font-face" not in pagina_scritta(stack).split('id="tema-ospite"')[1].split("</style>")[0]
+    assert "--fisso:" not in pagina_scritta(stack).split('id="tema-ospite"')[1].split("</style>")[0]
+
+
+CARATTERI_GUASTI = {"buoni": WOFF2, "altro": b"<html>ciao</html>", "grandi": WOFF2 + b"x" * 300000}
+
+
+@pytest.mark.parametrize("nomi, quali, motivo", [
+    ((), "buoni", "non si possono usare"),                                   # i file non ci sono
+    (("Testo-wght.woff2",), "buoni", "non si possono usare"),                # ne manca uno
+    (("Testo-wght.woff2", "Fisso-wght.woff2"), "altro", "non e' un carattere woff2"),
+    (("Testo-wght.woff2", "Fisso-wght.woff2"), "grandi", "troppo grande"),
+])
+def test_se_i_file_dei_caratteri_non_vanno_la_pagina_prende_il_resto_dell_aspetto(stack, nomi, quali, motivo):
+    scrivi_tema(stack, TEMA_CON_I_CARATTERI)
+    scrivi_caratteri_dello_stack(stack, nomi, CARATTERI_GUASTI[quali])
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    assert "i caratteri dello stack" in uscita and motivo in uscita, uscita
+    pagina = pagina_scritta(stack)
+    # colori, misure e figura ci sono; i caratteri no: la pagina scrive con quelli del dispositivo, che seguono nell'elenco
+    assert 'id="tema-ospite"' in pagina and "data-ospite>" in pagina and "--neve:#101418" in pagina
+    assert "@font-face" not in pagina.split('id="tema-ospite"')[1].split("</style>")[0]
+    assert caratteri_della_pagina(stack) == []
+
+
+@pytest.mark.parametrize("caratteri, motivo", [
+    ("caratteri/Testo-wght.woff2", "'caratteri' deve essere un elenco"),
+    (CARATTERI * 3, "'caratteri' deve essere un elenco"),
+    ([dict(CARATTERI[0], file="../../etc/passwd.woff2")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], file="/etc/Testo.woff2")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], file="caratteri/../../segreti.woff2")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], file="https://altrove.example/f.woff2")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], file="caratteri/Testo.ttf")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], famiglia='X";}</style><script>alert(1)</script>')], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], peso="400;}</style><script>alert(1)</script>")], "in 'caratteri' ogni voce"),
+    ([dict(CARATTERI[0], peso=400)], "in 'caratteri' ogni voce"),
+    (["Testo-wght.woff2"], "in 'caratteri' ogni voce"),
+    ([CARATTERI[0], dict(CARATTERI[1], file="altri/Testo-wght.woff2")], "due file hanno lo stesso nome"),
+])
+def test_caratteri_scritti_male_la_pagina_resta_la_sua_e_lo_dice(stack, caratteri, motivo):
+    scrivi_tema(stack, dict(TEMA_CON_I_CARATTERI, caratteri=caratteri))
+    scrivi_caratteri_dello_stack(stack)
+    codice, uscita = stack.installa()
+    assert codice == 0, uscita
+    assert "l'aspetto dello stack" in uscita and motivo in uscita, uscita
+    pagina = pagina_scritta(stack)
+    assert "tema-ospite" not in pagina.split("</head>")[0] and "alert(1)" not in pagina and "data-ospite>" not in pagina
+    assert caratteri_della_pagina(stack) == []
+
+
+def test_il_carattere_fisso_scritto_male_non_passa(stack):
+    scrivi_tema(stack, dict(TEMA, carattere_fisso="monospace;}</style><script>alert(1)</script>"))
+    codice, uscita = stack.installa()
+    assert codice == 0 and "'carattere_fisso'" in uscita, uscita
+    assert "alert(1)" not in pagina_scritta(stack)
+
+
+def test_dentro_uno_stack_i_segni_di_stato_sono_solo_pallini():
+    """Lo stack ha solo pallini (verde, giallo, rosso): con data-ospite anche la pagina della rete. Accanto a infra-TAK,
+    e con uno stack che non da' il suo aspetto, restano cerchio, rombo e triangolo."""
+    pagina = rete.risorsa("index.html", rete.PAGINA_B64).decode()
+    assert '.semaforo[data-livello="attenzione"] { background: var(--ambra); border-radius: 1px; transform: rotate(45deg) scale(0.86); }' in pagina
+    assert '.semaforo[data-livello="problema"] { background: var(--soccorso); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }' in pagina
+    dentro = ('html[data-ospite] .semaforo[data-livello="attenzione"], html[data-ospite] .semaforo[data-livello="problema"] {\n'
+              '  border-radius: 50%; transform: none; clip-path: none; }')
+    assert dentro in pagina
+    assert pagina.index(dentro) > pagina.index('.semaforo[data-livello="problema"] { background')
+
+
 def test_i_fondi_tenui_si_ricavano_dai_colori():
     assert rete._miscela("#ffffff", "#000000", 0.5) == "#808080"
     assert rete._miscela("#ff7a1a", "#1e242b", 0.16) == "#423228"
@@ -618,6 +741,21 @@ def test_la_pagina_e_i_suoi_file_solo_dopo_il_login(pagina):
     for percorso in ("/icone/../ponti.json", "/icone/Soccorritore.png", "/sorveglianza.json", "/../etc/passwd", "/x"):
         assert pagina(percorso)[0] == 404, percorso
     assert pagina.gateway.richieste == []
+
+
+def test_i_caratteri_dello_stack_si_consegnano_dopo_il_login(pagina):
+    os.makedirs(rete.P(rete.CARATTERI_SITO), exist_ok=True)
+    with open(rete.P(f"{rete.CARATTERI_SITO}/Testo-wght.woff2"), "wb") as f:
+        f.write(WOFF2)
+    codice, intestazioni, corpo = pagina("/caratteri/Testo-wght.woff2")
+    assert codice == 200 and corpo == WOFF2
+    assert intestazioni["Content-Type"] == "font/woff2" and intestazioni["Cache-Control"] == "public, max-age=2592000"
+    assert intestazioni["X-Content-Type-Options"] == "nosniff"
+    assert "default-src 'self'" in intestazioni["Content-Security-Policy"]      # i caratteri: solo da questa pagina
+    assert pagina("/caratteri/Testo-wght.woff2", utente="")[0] == 403
+    for percorso in ("/caratteri/", "/caratteri/Altro.woff2", "/caratteri/../ponti.json", "/caratteri/..%2Fponti.json",
+                     "/caratteri/Testo-wght.woff2.txt", "/caratteri/.nascosto.woff2", "/caratteri/a/Testo-wght.woff2"):
+        assert pagina(percorso)[0] == 404, percorso
 
 
 def test_registrazioni_e_icona_aperte_a_chi_non_e_entrato(pagina):

@@ -14,6 +14,8 @@ def risorsa(nome: str, incorporata: str) -> bytes:
 # Dentro uno stack che pubblica il suo aspetto (un file JSON) prende quello, cosi' e' uguale alle altre sue pagine:
 # una o due serie di nove colori (con due, in fondo alla pagina si sceglie) e, se ci sono, carattere, grandezza del
 # testo, arrotondamento dei riquadri e la figura della pagina. Si legge ogni volta che la pagina viene riscritta.
+# Dalla 1.33.0 anche i file del carattere ("caratteri"): la pagina non li ha, glieli da' lo stack dalla sua cartella,
+# e la pagina li consegna dal suo indirizzo. Niente si prende da internet.
 TEMA_COLORI = ("fondo", "carta", "bordo", "testo", "tenue", "accento", "bene", "avviso", "male")
 TEMA_SERIE = ("scuro", "chiaro")
 TEMA_MASSIMO = 16384
@@ -24,6 +26,13 @@ RE_ICONA_DEL_TEMA = re.compile(r"^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9._-]*)*\.s
 # in una figura presa da fuori: niente programmi, niente pezzi di pagina, niente indirizzi che portano altrove
 RE_FIGURA_VIETATA = re.compile(r"<\s*script|<\s*foreignObject|javascript:|\son[a-z]+\s*=|href\s*=\s*[\"'](?!#)|"
                                r"url\(\s*[\"']?(?!#)|<!ENTITY|<\s*(iframe|object|embed|image|use)\b", re.I)
+RE_FAMIGLIA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$")
+# un file dentro la cartella dell'aspetto: ogni pezzo del percorso comincia con una lettera o una cifra (niente "..")
+RE_FILE_CARATTERE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,40}/){0,3}[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2$")
+RE_PESO = re.compile(r"^[1-9]00( [1-9]00)?$")
+CARATTERI_MASSIMI = 4
+CARATTERE_MASSIMO = 262144                    # un file di carattere: i due dello stack sono 48 e 26 kB
+CARATTERI_SITO = SITO_DIR + "/caratteri"      # dove la pagina li trova: caratteri/<file> (root)
 MISURE_DEL_TEMA = {"dimensione": (13, 20), "raggio": (0, 24)}      # in px: grandezza del testo, arrotondamento
 SEGNAPOSTO_TEMA = "<!--i colori di chi ospita la pagina-->"
 APERTURA_PAGINA = '<html lang="it">'
@@ -54,6 +63,25 @@ def controlla_tema(d) -> dict:
                 or d["carattere"].count('"') % 2 or d["carattere"].count("'") % 2:
             raise Errore("'carattere' deve essere un elenco di nomi di caratteri, come in un foglio di stile")
         tema["carattere"] = d["carattere"].strip()
+    if d.get("carattere_fisso") is not None:       # dalla 1.33.0: per indirizzi, chiavi e comandi
+        v = d["carattere_fisso"]
+        if not isinstance(v, str) or not RE_CARATTERE.match(v) or v.count('"') % 2 or v.count("'") % 2:
+            raise Errore("'carattere_fisso' deve essere un elenco di nomi di caratteri, come in un foglio di stile")
+        tema["carattere_fisso"] = v.strip()
+    if d.get("caratteri") is not None:             # dalla 1.33.0: i file dei caratteri nominati qui sopra
+        elenco = d["caratteri"]
+        if not isinstance(elenco, list) or len(elenco) > CARATTERI_MASSIMI:
+            raise Errore(f"'caratteri' deve essere un elenco di al piu' {CARATTERI_MASSIMI} file")
+        tema["caratteri"] = []
+        for x in elenco:
+            if not isinstance(x, dict) or not isinstance(x.get("famiglia"), str) or not RE_FAMIGLIA.match(x["famiglia"]) \
+                    or not isinstance(x.get("file"), str) or not RE_FILE_CARATTERE.match(x["file"]) \
+                    or not isinstance(x.get("peso", "400"), str) or not RE_PESO.match(x.get("peso", "400")):
+                raise Errore("in 'caratteri' ogni voce ha 'famiglia' (il nome), 'file' (un .woff2 nella cartella "
+                             "dell'aspetto, es. caratteri/testo.woff2) e 'peso' (es. 400, oppure 200 800)")
+            tema["caratteri"].append({"famiglia": x["famiglia"], "file": x["file"], "peso": x.get("peso", "400")})
+        if len({os.path.basename(x["file"]) for x in tema["caratteri"]}) != len(tema["caratteri"]):
+            raise Errore("in 'caratteri' due file hanno lo stesso nome")
     for nome, (minimo, massimo) in MISURE_DEL_TEMA.items():
         v = d.get(nome)
         if v is None:
@@ -79,6 +107,17 @@ def figura_del_tema(percorso: str) -> str:
     return testo
 
 
+def carattere_del_tema(percorso: str) -> bytes:
+    """Un file di carattere dato dallo stack: un woff2, non troppo grande."""
+    if os.path.getsize(percorso) > CARATTERE_MASSIMO:
+        raise Errore(f"{os.path.basename(percorso)} e' troppo grande")
+    with open(percorso, "rb") as f:
+        dati = f.read()
+    if dati[:4] != b"wOF2":
+        raise Errore(f"{os.path.basename(percorso)} non e' un carattere woff2")
+    return dati
+
+
 def leggi_tema(imp) -> Optional[dict]:
     """L'aspetto di chi ospita la pagina, o None (accanto a infra-TAK, o se lo stack non ne pubblica). Un file
     sbagliato non ferma niente: lo dice, e la pagina resta con il suo aspetto. In "figura" il disegno della pagina."""
@@ -92,6 +131,15 @@ def leggi_tema(imp) -> Optional[dict]:
             tema = controlla_tema(json.load(f))
         if tema.get("icona"):
             tema["figura"] = figura_del_tema(os.path.join(os.path.dirname(percorso), tema["icona"]))
+        if tema.get("caratteri"):
+            # i caratteri sono un di piu': se un file manca o non e' un carattere la pagina prende il resto dell'aspetto
+            # e scrive con i caratteri del dispositivo (quelli che seguono nell'elenco "carattere")
+            try:
+                tema["file_dei_caratteri"] = {os.path.basename(x["file"]):
+                                              carattere_del_tema(os.path.join(os.path.dirname(percorso), x["file"]))
+                                              for x in tema["caratteri"]}
+            except (OSError, Errore) as e:
+                avviso(f"i caratteri dello stack non si possono usare: {e}. La pagina scrive con quelli del dispositivo")
         return tema
     except (OSError, ValueError, Errore) as e:
         avviso(f"l'aspetto dello stack ({percorso}) non si puo' usare: {e}. La pagina resta con il suo")
@@ -124,10 +172,17 @@ def pagina_con_il_tema(pagina: str, tema: Optional[dict]) -> str:
     misure = ""
     if tema.get("carattere"):
         misure += f"--testo:{tema['carattere']};--titoli:{tema['carattere']};"
+    if tema.get("carattere_fisso"):
+        misure += f"--fisso:{tema['carattere_fisso']};"
+    # i file dei caratteri che lo stack ha dato: la pagina li prende da se stessa (caratteri/<file>)
+    presenti = tema.get("file_dei_caratteri") or {}
+    facce = [f'@font-face{{font-family:"{x["famiglia"]}";font-style:normal;font-weight:{x["peso"]};font-display:swap;'
+             f'src:url("caratteri/{os.path.basename(x["file"])}") format("woff2")}}'
+             for x in tema.get("caratteri") or [] if os.path.basename(x["file"]) in presenti]
     for nome, variabile in (("dimensione", "corpo"), ("raggio", "raggio")):
         if nome in tema:
             misure += f"--{variabile}:{tema[nome]:g}px;"
-    regole = [":root{" + misure + variabili_del_tema(tema[predefinito], predefinito) + "}"]
+    regole = facce + [":root{" + misure + variabili_del_tema(tema[predefinito], predefinito) + "}"]
     regole += [f'html[data-tema="{s}"]{{' + variabili_del_tema(tema[s], s) + "}" for s in TEMA_SERIE if s in tema]
     # la scelta fatta in fondo alla pagina si applica subito, prima che la pagina si disegni
     ricorda = ('<script>try{var t=localStorage.getItem("rete-tema");if(t==="scuro"||t==="chiaro")'
@@ -136,6 +191,30 @@ def pagina_con_il_tema(pagina: str, tema: Optional[dict]) -> str:
               + "\n".join(regole) + "\n</style>" + ricorda)
     # data-ospite: la pagina prende anche la forma delle pagine di chi la ospita (vedi in fondo al foglio di stile)
     return pagina.replace(APERTURA_PAGINA, APERTURA_PAGINA[:-1] + " data-ospite>", 1).replace(SEGNAPOSTO_TEMA, blocco)
+
+
+def scrivi_caratteri(file: Dict[str, bytes]) -> None:
+    """I file dei caratteri dello stack accanto alla pagina (caratteri/<file>); quelli che non servono piu' si tolgono."""
+    cartella = P(CARATTERI_SITO)
+    if not file and not os.path.isdir(cartella):
+        return
+    os.makedirs(cartella, exist_ok=True)
+    os.chmod(cartella, 0o755)
+    for vecchio in os.listdir(cartella):
+        if vecchio not in file:
+            togli(os.path.join(cartella, vecchio))
+    for nome, dati in file.items():
+        percorso = os.path.join(cartella, nome)
+        try:
+            with open(percorso, "rb") as f:
+                uguale = f.read() == dati
+        except OSError:
+            uguale = False
+        if not uguale:
+            with open(percorso + ".nuovo", "wb") as f:
+                f.write(dati)
+            os.replace(percorso + ".nuovo", percorso)
+        os.chmod(percorso, 0o644)
 
 
 def scrivi_sito(imp: Impostazioni, reg: dict) -> None:
@@ -148,6 +227,7 @@ def scrivi_sito(imp: Impostazioni, reg: dict) -> None:
     # la figura della pagina (scheda del browser e, con l'aspetto dello stack, accanto al titolo): quella dello
     # stack se ne da' una, se no la sua
     scrivi(P(SITO_DIR + "/icona.svg"), (tema or {}).get("figura") or risorsa("icona.svg", ICONA_B64).decode("utf-8"))
+    scrivi_caratteri((tema or {}).get("file_dei_caratteri") or {})
     # "indirizzo": la gestione del nodo di ogni gateway da internet; con lo stack takit non c'e' (dalla 1.21.0)
     # "conversione" (dalla 1.27.0): i pacchetti di questo gateway li converte questo server; "conversione_via":
     # gli e' stato chiesto di tornare a convertire da solo, e il convertitore resta acceso finche' non lo fa

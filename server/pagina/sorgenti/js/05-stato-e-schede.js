@@ -46,6 +46,7 @@ function statoRipetitore(v) {
 
 function segnoStato(livello, spento) {
   // forma e colore insieme: cerchio a posto, rombo da guardare, triangolo problema, anello spento
+  // (dentro uno stack, dalla 1.33.0, solo pallini: lo decide il foglio di stile con data-ospite)
   const s = el("span", "semaforo");
   s.dataset.livello = spento ? "spento" : NOMI_LIVELLI[livello];
   s.setAttribute("aria-hidden", "true");
