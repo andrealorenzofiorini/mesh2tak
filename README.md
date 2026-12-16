@@ -110,6 +110,12 @@ li colora in base al margine sopra il minimo decifrabile del preset e li disegna
 stessa (senza librerie esterne; da fuori arrivano solo le immagini di OpenTopoMap o OpenStreetMap). "Azzera"
 (`POST` con `{"azzera": true}`, solo dalla pagina) ricomincia la mappa di un gateway.
 
+Il quadretto è il punto dove si trovava la radio che ha trasmesso, non quello delle radio che l'hanno ripetuta. La
+radio del gateway tiene solo la prima copia di ogni pacchetto e scarta le ripetizioni che arrivano dopo (lo fa il
+firmware Meshtastic, prima di mesh2tak): una radio che il gateway sente direttamente lascia solo quadretti diretti.
+"Tramite un ripetitore" o "tramite altre radio" compaiono dove il gateway non la sente direttamente e il pacchetto
+arriva solo perché qualcuno l'ha ripetuto. Quanto lontano arriva una radio attraverso le altre, il gateway non lo sa.
+
 ## Pagina della rete, gateway e ripetitori (dalla 1.15.0)
 
 Una pagina sola: in alto lo stato di tutta la rete ("Tutto a posto" o quante cose controllare, con l'elenco); poi la
@@ -117,7 +123,7 @@ mappa con gateway e ripetitori e il loro stato, le schede di gateway e ripetitor
 in fondo, la gestione. Il Raspberry con la radio si chiama gateway, come il suo nodo ("Gateway CNSAS ..."); nei nomi dei file e nei comandi resta "ponte".
 
 Le radio della squadra sono solo quelle che il gateway ha decifrato con la chiave del canale della squadra
-(`/var/lib/mesh2tak/radio-squadra.json`, tenute 90 giorni, dalla 1.35.0 con il nome del canale): il canale che il
+(`/var/lib/mesh2tak/radio-squadra.json`, tenute 90 giorni, dalla 1.35.0 con i nomi dei canali): il canale che il
 database del nodo ricorda per ogni radio può essere vecchio. Dalla 1.35.0 il canale della squadra è uno solo, il
 primo canale privato del nodo (quello su cui il gateway trasmette): gli altri canali privati, per esempio quelli di
 un'altra rete aggiunti dall'app, restano sulla radio ma non arrivano né al TAK Server né alla pagina

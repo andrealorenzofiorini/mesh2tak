@@ -17,8 +17,9 @@ from test_inventario import pacchetto as con_dati, utente
 from test_ponte_logica import MIO, TakFinto, posizione
 from test_solo_squadra import D, P, S, NodoLocale, canale
 
-T = 0xAE77C42C          # F161, ThinkNode M1 della squadra
+T = 0xAE77C42C          # F161, ThinkNode M1 della squadra: il nodo la ricorda sul canale MediumFast (16/12/2026)
 SOS = 0xA42CE327        # SOS Italia Veneto 51 Monte Rione (router, si presenta su SOS-Italia)
+LOMB = 0xE5B96136       # SOS-Italia Monticello LC (router, si presenta su SOS-Lomb)
 ANON = 0x435A7E60       # radio di SOS-Italia senza nome (il gateway non ne ha mai sentito il NodeInfo)
 VECCHIA = 0x19A8D207    # ripetitore della squadra ricordato con un canale che non c'e' piu'
 
@@ -97,7 +98,7 @@ def test_il_gateway_porta_solo_la_squadra(caplog):
     # F161 sul canale della squadra: tutto come prima
     p._gestisci(con_dati(T, m.PORTA_NODEINFO, utente("ThinkNodeM1Fiorini", "F161", "THINKNODE_M1"), canale=0))
     p._gestisci(con_segnale(posizione(T, 45.8215, 8.6725, canale=0), snr=10.25, rssi=-51))
-    assert SOS not in p.squadra and T in p.squadra and p.squadra.canale[T] == "CNSAS-VA"
+    assert SOS not in p.squadra and T in p.squadra and p.squadra.canali_di(T) == ["CNSAS-VA"]
     s = p.istantanea()
     assert [r["id"] for r in s["radio_rete"]] == ["!ae77c42c"]
     assert [r["id"] for r in s["radio"]] == ["!ae77c42c"] and s["radio"][0]["canale"] == "CNSAS-VA"
@@ -111,7 +112,7 @@ def test_chi_vuole_tutti_i_privati_li_ha_ancora():
     p = crea(canali="privati")
     assert p.canali_ok == {0, 2, 3}
     p._gestisci(con_segnale(posizione(SOS, *MONTE_RIONE, canale=2), salti=2))
-    assert SOS in p.squadra and p.squadra.canale[SOS] == "SOS-Italia"
+    assert SOS in p.squadra and p.squadra.canali_di(SOS) == ["SOS-Italia"]
 
 
 # ---- la pulizia di quello che era gia' entrato ----
@@ -136,8 +137,10 @@ def file_della_1_34(tmp_path, ora):
 
 
 def nodi_casa_alla_1_34():
+    """Il database del nodo come sul gateway "casa": F161 si e' presentata l'ultima volta sul canale pubblico
+    (channel 1, rispondendo a chi chiedeva chi e'), il router di SOS Italia sul suo canale, una radio senza nome."""
     return {
-        T: dict(utente("ThinkNodeM1Fiorini", "F161", "THINKNODE_M1"), position=in_posizione(T, 45.8215, 8.6725),
+        T: dict(utente("ThinkNodeM1Fiorini", "F161", "THINKNODE_M1"), channel=1, position=in_posizione(T, 45.8215, 8.6725),
                 lastHeard=int(time.time()) - 600),
         SOS: dict(utente("SOS Italia Veneto 51 Monte Rione", "Ve51", "RAK3401", "ROUTER"), channel=2,
                   position=in_posizione(SOS, *MONTE_RIONE), lastHeard=int(time.time()) - 3600),
@@ -150,50 +153,81 @@ def test_al_primo_avvio_esce_quello_degli_altri_canali(tmp_path, caplog):
     ora = time.time()
     file_della_1_34(tmp_path, ora)
     p = crea(tmp_path, nodi=nodi_casa_alla_1_34())
-    # elenco della squadra: F161 resta (si e' presentata su CNSAS-VA), le altre due escono
-    assert p.squadra.numeri() == [T] and p.squadra.canale == {T: "CNSAS-VA"}
-    assert [r["id"] for r in p.istantanea()["radio_rete"]] == ["!ae77c42c"]
+    # esce solo il router che si e' presentato su SOS-Italia. F161 resta anche se il nodo la ricorda sul canale
+    # pubblico (li' rispondono tutti); la radio senza nome resta da confermare
+    assert sorted(p.squadra.numeri()) == sorted([T, ANON])
+    assert p.squadra.da_confermare(T) and p.squadra.da_confermare(ANON)
+    assert sorted(r["id"] for r in p.istantanea()["radio_rete"]) == ["!435a7e60", "!ae77c42c"]
     assert [u for u, _ in p.tak.posizioni] == ["!abcd0001", "!ae77c42c"], "dal database del nodo, solo la squadra"
+    assert p.istantanea()["radio"][0]["canale"] is None, "non 'MediumFast': su che canale sia, si sapra' tra poco"
     # storico: via il router di SOS Italia, resta il ripetitore della squadra
     assert sorted(p.storico.dati()["ripetitori"]) == ["!19a8d207"]
-    # copertura: via i quadretti dove stavano le radio di SOS-Italia, restano casa e la camminata
+    # copertura: via il quadretto del router, restano casa, la camminata e (per ora) quello della radio senza nome
     celle = {tuple(q[:2]) for q in p.copertura.dati()["celle"]}
-    assert celle == {m.Copertura.quadretto(45.8215, 8.6725), m.Copertura.quadretto(45.87, 8.74)}
-    assert ("Solo il canale della squadra: tolte 2 radio sentite su altri canali o senza un canale noto "
-            "(Meshtastic 7e60, SOS Italia Veneto 51 Monte Rione); dallo storico 1 ripetitori, dalla copertura "
-            "2 quadretti") in caplog.text
-    # gia' su file, nel formato nuovo: un riavvio non trova piu' niente da togliere
+    assert celle == {m.Copertura.quadretto(45.8215, 8.6725), m.Copertura.quadretto(45.87, 8.74),
+                     m.Copertura.quadretto(*VENETO)}
+    assert ("Solo il canale della squadra: tolte 1 radio sentite su canali che non si inoltrano "
+            "(SOS Italia Veneto 51 Monte Rione); dallo storico 1 ripetitori, dalla copertura 1 quadretti") in caplog.text
+    # gia' su file: un riavvio non trova piu' niente da togliere
     d = json.loads((tmp_path / "radio-squadra.json").read_text())
-    assert d["formato"] == 2 and d["radio"] == {"!ae77c42c": [round(ora - 600), "CNSAS-VA"]}
+    assert d == {"formato": 2, "radio": {"!ae77c42c": [round(ora - 600), []], "!435a7e60": [round(ora - 7200), []]}}
     assert "a42ce327" not in (tmp_path / "storico.json").read_text()
-    assert len(json.loads((tmp_path / "copertura.json").read_text())["celle"]) == 2
+    assert len(json.loads((tmp_path / "copertura.json").read_text())["celle"]) == 3
     caplog.clear()
-    crea(tmp_path, nodi=nodi_casa_alla_1_34())
+    p = crea(tmp_path, nodi=nodi_casa_alla_1_34())
     assert "Solo il canale della squadra" not in caplog.text
+
+    # poi decidono i pacchetti: F161 trasmette sul canale della squadra (e risponde sul pubblico): confermata
+    p._gestisci(con_segnale(posizione(T, 45.8215, 8.6725, canale=0), snr=10.25, rssi=-51))
+    p._gestisci(con_dati(T, m.PORTA_NODEINFO, utente("ThinkNodeM1Fiorini", "F161", "THINKNODE_M1"), canale=1))
+    assert p.squadra.canali_di(T) == ["CNSAS-VA"] and not p.squadra.da_confermare(T)
+    # la radio senza nome si fa sentire su SOS-Italia: e' di un'altra rete, esce con il suo quadretto
+    p._gestisci(con_segnale(posizione(ANON, *VENETO, canale=2), salti=5))
+    assert p.squadra.numeri() == [T]
+    assert [r["id"] for r in p.istantanea()["radio_rete"]] == ["!ae77c42c"]
+    assert {tuple(q[:2]) for q in p.copertura.dati()["celle"]} == {m.Copertura.quadretto(45.8215, 8.6725),
+                                                                   m.Copertura.quadretto(45.87, 8.74)}
+    assert ("Meshtastic 7e60 (!435a7e60) si fa sentire sul canale 'SOS-Italia', che non si inoltra: esce "
+            "dall'elenco della squadra (dallo storico 0 ripetitori, dalla copertura 1 quadretti)") in caplog.text
+    # una radio gia' confermata resta anche se usa pure un altro canale privato
+    p._gestisci(con_segnale(posizione(T, 45.8215, 8.6725, canale=2)))
+    assert T in p.squadra
+    d = json.loads((tmp_path / "radio-squadra.json").read_text())
+    assert list(d["radio"]) == ["!ae77c42c"], "su file subito"
 
 
 def test_un_quadretto_della_squadra_non_si_tocca(tmp_path):
-    """La copertura non dice di chi e' un quadretto: dove c'e' anche una radio che resta (o il gateway), resta."""
+    """La copertura non dice di chi e' un quadretto: dove c'e' anche una radio che resta o il gateway, o dove il
+    gateway ha sentito qualcuno direttamente, il quadretto resta."""
     ora = time.time()
-    file_della_1_34(tmp_path, ora)
-    nodi = nodi_casa_alla_1_34()
-    nodi[ANON]["position"] = in_posizione(ANON, 45.8215, 8.6726)       # accanto a F161, nello stesso quadretto
-    nodi[SOS]["position"] = in_posizione(SOS, *CASA)                     # nel quadretto del gateway
+    (tmp_path / "radio-squadra.json").write_text(json.dumps({"formato": 1, "radio": {
+        "!ae77c42c": ora - 600, "!a42ce327": ora - 3600, "!e5b96136": ora - 3600, "!435a7e60": ora - 3600}}))
+    giorno = int(time.strftime("%Y%m%d"))
     c = m.Copertura(str(tmp_path / "copertura.json"))
-    c.annota(*CASA, 0, 9.0, -60, int(time.strftime("%Y%m%d")))
+    c.annota(45.8215, 8.6725, 0, 10.25, -51, giorno)          # F161 a casa
+    c.annota(*CASA, 2, None, None, giorno)                    # il quadretto del gateway, solo tramite altre radio
+    c.annota(45.85, 8.79, 0, -8.0, -110, giorno)              # sentito direttamente
+    c.annota(*MONTE_RIONE, 2, None, None, giorno)
     c.salva(subito=True)
+    nodi = nodi_casa_alla_1_34()
+    nodi[SOS]["position"] = in_posizione(SOS, 45.8215, 8.6726)        # accanto a F161, nello stesso quadretto
+    nodi[LOMB] = dict(utente("SOS-Italia Monticello LC", "Lo56", "RAK4631", "ROUTER"), channel=3,
+                      position=in_posizione(LOMB, *CASA), lastHeard=int(time.time()) - 3600)
+    nodi[ANON] = dict(utente("SOS Brianza", "SB01"), channel=2, position=in_posizione(ANON, 45.85, 8.79),
+                      lastHeard=int(time.time()) - 3600)
     p = crea(tmp_path, nodi=nodi)
-    assert p.squadra.numeri() == [T]
+    assert p.squadra.numeri() == [T], "escono tutte e tre: si sono presentate su SOS-Italia e SOS-Lomb"
     celle = {tuple(q[:2]) for q in p.copertura.dati()["celle"]}
-    assert m.Copertura.quadretto(45.8215, 8.6725) in celle and m.Copertura.quadretto(*CASA) in celle
-    assert m.Copertura.quadretto(*MONTE_RIONE) in celle, "nessuna radio uscita ricorda di essere li'"
+    assert celle == {m.Copertura.quadretto(45.8215, 8.6725), m.Copertura.quadretto(*CASA),
+                     m.Copertura.quadretto(45.85, 8.79), m.Copertura.quadretto(*MONTE_RIONE)}, \
+        "F161 e il gateway proteggono i loro quadretti, una ricezione diretta resta, a Monte Rione non c'e' piu' nessuno"
 
 
 def test_se_il_canale_della_squadra_cambia_nome_si_toglie_solo_dall_elenco(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="mesh2tak")
     ora = time.time()
     (tmp_path / "radio-squadra.json").write_text(json.dumps({"formato": 2, "radio": {
-        "!19a8d207": [ora - 60, "CNSAS-VARESE"], "!ae77c42c": [ora - 60, "CNSAS-VA"]}}))
+        "!19a8d207": [ora - 60, ["CNSAS-VARESE"]], "!ae77c42c": [ora - 60, ["CNSAS-VA"]]}}))
     (tmp_path / "storico.json").write_text(json.dumps({"formato": 1, "ponte": [], "ripetitori": {
         "!19a8d207": {"nome": "Ripetitore CNSAS Varese", "campioni": [[round(ora - 1800), 101, 4.2, 9.5, 1, 3]]}}}))
     c = m.Copertura(str(tmp_path / "copertura.json"))
@@ -206,7 +240,7 @@ def test_se_il_canale_della_squadra_cambia_nome_si_toglie_solo_dall_elenco(tmp_p
     assert list(p.storico.dati()["ripetitori"]) == ["!19a8d207"] and len(p.copertura.dati()["celle"]) == 1
     assert "dallo storico" not in caplog.text
     p._gestisci(con_dati(VECCHIA, m.PORTA_NODEINFO, utente("Ripetitore CNSAS Varese", "RSA1"), canale=0))
-    assert p.squadra.canale[VECCHIA] == "CNSAS-VA"
+    assert p.squadra.canali_di(VECCHIA) == ["CNSAS-VA"]
 
 
 def test_senza_canali_letti_non_si_toglie_niente(tmp_path):
@@ -226,22 +260,32 @@ def test_registro_della_squadra_nel_formato_nuovo(tmp_path):
     ora = time.time()
     r.segna(T, ora - 10, "CNSAS-VA")
     r.segna(T, ora - 100)                       # piu' vecchio e senza canale: non cambia niente
-    r.segna(SOS, ora - 5)                       # senza canale: si decide dopo (filtra)
-    assert r.radio[T] == ora - 10 and r.canale == {T: "CNSAS-VA", SOS: None}
-    r.segna(SOS, ora - 50, "CNSAS-VA")          # piu' vecchio, ma ora si sa il canale
-    assert r.radio[SOS] == ora - 5 and r.canale[SOS] == "CNSAS-VA"
+    r.segna(SOS, ora - 5)                       # senza canale: da confermare
+    assert r.radio[T] == ora - 10 and r.canali == {T: ["CNSAS-VA"], SOS: []} and r.da_confermare(SOS)
+    r.segna(SOS, ora - 50, "CNSAS-VA")          # piu' vecchio, ma ora si sa un canale
+    r.segna(SOS, ora - 1, "SOS-Italia")         # con 'canali = privati' anche un altro
+    r.segna(SOS, ora - 1, "CNSAS-VA")
+    assert r.radio[SOS] == ora - 1 and r.canali_di(SOS) == ["CNSAS-VA", "SOS-Italia"] and not r.da_confermare(SOS)
     r.salva(subito=True)
     d = json.loads(f.read_text())
-    assert d == {"formato": 2, "radio": {"!ae77c42c": [round(ora - 10), "CNSAS-VA"],
-                                         "!a42ce327": [round(ora - 5), "CNSAS-VA"]}}
-    d["radio"]["!0000000a"] = [ora, 7]               # canale non valido
+    assert d == {"formato": 2, "radio": {"!ae77c42c": [round(ora - 10), ["CNSAS-VA"]],
+                                         "!a42ce327": [round(ora - 1), ["CNSAS-VA", "SOS-Italia"]]}}
+    d["radio"]["!0000000a"] = [ora, "CNSAS-VA"]      # la forma provata prima della 1.35.0: non si legge
     d["radio"]["!0000000b"] = ora                    # formato 1 dentro il 2
-    d["radio"]["!0000000c"] = [ora, None]            # canale non noto: si legge
+    d["radio"]["!0000000c"] = [ora, []]              # canali non noti: da confermare
+    d["radio"]["!0000000d"] = [ora, []]
+    d["radio"]["!0000000e"] = [ora, []]
+    d["radio"]["!0000000f"] = [ora, ["SOS-Lomb"]]    # sentita solo su un canale che ora non si inoltra
+    d["radio"]["!00000010"] = [ora, ["x" * 41]]      # nome impossibile
     f.write_text(json.dumps(d))
     letto = m.RadioSquadra(str(f))
-    assert sorted(letto.radio) == sorted([T, SOS, 0x0C]) and letto.canale[0x0C] is None
-    tolte = letto.filtra({"CNSAS-VA"}, lambda n: "SOS-Italia" if n == 0x0C else None)
-    assert tolte == {0x0C: "SOS-Italia"} and sorted(letto.radio) == sorted([T, SOS])
+    assert sorted(letto.radio) == sorted([T, SOS, 0x0C, 0x0D, 0x0E, 0x0F]) and letto.da_confermare(0x0C)
+    dal_nodo = {0x0C: "SOS-Italia", 0x0E: "CNSAS-VA"}
+    tolte = letto.filtra({"CNSAS-VA"}, dal_nodo.get)
+    assert tolte == {0x0C: ["SOS-Italia"], 0x0F: ["SOS-Lomb"]}
+    assert sorted(letto.radio) == sorted([T, SOS, 0x0D, 0x0E])
+    assert letto.da_confermare(0x0D) and letto.canali_di(0x0E) == ["CNSAS-VA"]
+    assert letto.togli(0x0D) and not letto.togli(0x0D) and 0x0D not in letto
 
 
 # ---- il server che converte per un gateway ----

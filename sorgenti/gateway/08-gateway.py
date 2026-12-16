@@ -243,7 +243,7 @@ class Ponte:
                     continue
                 if info.get("user", {}).get("role") == "TAK":
                     continue
-            fonte = self._fonte_mesh(num, pos, info.get("channel", 0), sentito)
+            fonte = self._fonte_mesh(num, pos, self._canale_della_radio(num, info), sentito)
             if fonte is None:
                 continue
             with self._lock:
@@ -251,6 +251,19 @@ class Ponte:
                 self._invia(self.stato[num], ora)
             inoltrate += 1
         log.info("Dal database del nodo: %d radio con posizione recente inoltrate", inoltrate)
+
+    def _canale_della_radio(self, num: int, info: dict) -> int:
+        """(1.35.0) Il canale da mostrare per una posizione presa dal database del nodo: quello inoltrato su cui la
+        radio e' stata sentita. Il database ricorda il canale dell'ultima presentazione (NodeInfo), che per una radio
+        della squadra puo' essere il pubblico: F161 compariva "sul canale MediumFast". Se non si sa: -1, nessuno."""
+        nomi = self.squadra.canali_di(num)
+        dal_nodo = int(info.get("channel", 0) or 0)
+        with self._lock:
+            for i in sorted(self.canali_ok):
+                c = self.canali.get(i)
+                if c is not None and c.nome in nomi:
+                    return i
+            return dal_nodo if dal_nodo in self.canali_ok else -1
 
     def _canale_noto(self, info: dict) -> bool:
         """La radio ricordata dal nodo e' davvero del canale della squadra. Il nodo segna il canale di una radio
@@ -263,16 +276,13 @@ class Ponte:
 
         Fino alla 1.34.0 il gateway portava tutti i canali privati del nodo, anche quelli di un'altra rete aggiunti
         dall'app (per esempio SOS-Italia): le loro radio finivano nell'elenco della squadra, nello storico dei
-        ripetitori e nella copertura, e la mappa della pagina si allargava fin dove stavano. Qui escono, una volta
-        sola; lo stesso succede se in seguito si smette di inoltrare un canale. Una radio ricordata senza il canale
-        (file della 1.34.0 o prima) resta se il nodo l'ha sentita presentarsi (NodeInfo) su un canale inoltrato; se non
-        si sa, esce, e se e' della squadra rientra appena trasmette.
-
-        Dallo storico e dalla copertura si toglie solo quello che sicuramente non e' della squadra: le radio sentite su
-        un altro canale del nodo e quelle di cui non si sapeva il canale. Della copertura, che non dice di chi e' un
-        quadretto, escono i quadretti dove il nodo ricorda l'ultima posizione di quelle radio, tranne quelli dove si
-        trova anche una radio che resta o il gateway. Se il canale della squadra cambia nome resta tutto: le radio
-        escono solo dall'elenco e rientrano appena trasmettono."""
+        ripetitori e nella copertura, e la mappa della pagina si allargava fin dove stavano. Qui escono le radio
+        sentite solo su canali che non si inoltrano piu'. Di una radio ricordata dalla 1.34.0 o prima non si sa il
+        canale: esce se il nodo l'ha sentita presentarsi su un canale privato che non si inoltra (e' di un'altra rete),
+        resta se si e' presentata sul canale della squadra, e negli altri casi resta da confermare (vedi
+        _sentita_altrove). Il canale del database del nodo non basta da solo: e' quello dell'ultima presentazione, e
+        anche una radio della squadra risponde sul canale pubblico a chi le chiede chi e'.
+        Se il canale della squadra cambia nome, le radio escono solo dall'elenco e rientrano appena trasmettono."""
         with self._lock:
             if not self.canali or not self.canali_ok:
                 return          # canali non letti o niente da inoltrare: meglio non toccare nulla
@@ -284,37 +294,59 @@ class Ponte:
             if not info.get("user"):
                 return None
             c = self.canali.get(int(info.get("channel", 0) or 0))
-            return c.nome if c else None
+            return c.nome if c is not None and c.privato else None
 
         tolte = self.squadra.filtra(inoltrati, dal_nodo)
         if not tolte:
             return
+        # sicuramente non della squadra: sentite su un canale che il nodo ha ancora ma che non si inoltra
+        estranee = [num for num, nomi in tolte.items() if any(c in sul_nodo for c in nomi)]
+        nomi = sorted(self._nome(n) for n in tolte)
+        ripetitori, quadretti = self._togli_radio(list(tolte), estranee)
+        log.info("Solo il canale della squadra: tolte %d radio sentite su canali che non si inoltrano (%s%s)%s",
+                 len(tolte), ", ".join(nomi[:8]), f" e altre {len(nomi) - 8}" if len(nomi) > 8 else "",
+                 f"; dallo storico {ripetitori} ripetitori, dalla copertura {quadretti} quadretti"
+                 if ripetitori or quadretti else "")
+
+    def _sentita_altrove(self, num: int, canale: int) -> None:
+        """(1.35.0) Una radio ricordata dalla 1.34.0 o prima, senza sapere su che canale, si fa sentire con la chiave
+        di un canale privato che non si inoltra: e' di un'altra rete ed esce come avrebbe fatto all'avvio. Una radio
+        gia' sentita sul canale della squadra resta, anche se usa pure altri canali."""
+        c = self.canali.get(canale)
+        if c is None or not c.privato or not self.squadra.da_confermare(num) or not self.squadra.togli(num):
+            return
+        ripetitori, quadretti = self._togli_radio([num], [num])
+        log.info("%s (!%08x) si fa sentire sul canale '%s', che non si inoltra: esce dall'elenco della squadra%s",
+                 self._nome(num), num, c.nome, f" (dallo storico {ripetitori} ripetitori, dalla copertura "
+                 f"{quadretti} quadretti)" if ripetitori or quadretti else "")
+
+    def _togli_radio(self, tolte: List[int], estranee: List[int]) -> Tuple[int, int]:
+        """Radio uscite dalla squadra: via dall'elenco e dalla mappa del TAK Server. Quelle sicuramente di un'altra rete
+        (estranee) escono anche dallo storico e dalla copertura. La copertura non dice di chi e' un quadretto: escono
+        i quadretti dove il nodo ricorda la loro ultima posizione, tranne quelli dove si trova una radio che resta o il
+        gateway e quelli con ricezioni dirette (vedi Copertura.togli). Restituisce quanti ripetitori e quadretti."""
         with self._lock:
             for num in tolte:          # in memoria: un nodo ricollegato dopo che gli si sono cambiati i canali
                 self.viste.pop(num, None)
                 self.stato.pop(num, None)
-        # sicuramente non della squadra: sentite su un altro canale del nodo, o di cui non si sapeva il canale
-        estranee = [num for num, canale in tolte.items()
-                    if canale is None or (canale in sul_nodo and canale not in inoltrati)]
-
-        def cella(num: Optional[int]) -> Optional[Tuple[int, int]]:
-            pos = self._info(num).get("position") or {}
-            lat_i, lon_i = pos.get("latitudeI"), pos.get("longitudeI")
-            if isinstance(lat_i, int) and isinstance(lon_i, int) and (lat_i or lon_i):
-                return Copertura.quadretto(lat_i * 1e-7, lon_i * 1e-7)
-            return None
-        restano = {cella(n) for n in self.squadra.numeri() + [self.mio_num]} - {None}
-        celle = ({cella(n) for n in estranee} - {None}) - restano
-        ripetitori = self.storico.togli({f"!{n:08x}" for n in estranee})
-        quadretti = self.copertura.togli(celle)
-        nomi = sorted(self._nome(n) for n in tolte)
-        log.info("Solo il canale della squadra: tolte %d radio sentite su altri canali o senza un canale noto (%s%s)%s",
-                 len(tolte), ", ".join(nomi[:8]), f" e altre {len(nomi) - 8}" if len(nomi) > 8 else "",
-                 f"; dallo storico {ripetitori} ripetitori, dalla copertura {quadretti} quadretti"
-                 if ripetitori or quadretti else "")
+        ripetitori = quadretti = 0
+        if estranee:
+            def cella(num: Optional[int]) -> Optional[Tuple[int, int]]:
+                pos = self._info(num).get("position") or {}
+                lat_i, lon_i = pos.get("latitudeI"), pos.get("longitudeI")
+                if isinstance(lat_i, int) and isinstance(lon_i, int) and (lat_i or lon_i):
+                    return Copertura.quadretto(lat_i * 1e-7, lon_i * 1e-7)
+                return None
+            restano = {cella(n) for n in self.squadra.numeri() + [self.mio_num]} - {None}
+            celle = ({cella(n) for n in estranee} - {None}) - restano
+            ripetitori = self.storico.togli({f"!{n:08x}" for n in estranee})
+            quadretti = self.copertura.togli(celle)
         self.squadra.salva(subito=True)
-        self.storico.salva(subito=True)
-        self.copertura.salva(subito=True)
+        if ripetitori:
+            self.storico.salva(subito=True)
+        if quadretti:
+            self.copertura.salva(subito=True)
+        return ripetitori, quadretti
 
     def _carica_viste(self) -> None:
         """All'avvio, le radio della squadra che il nodo conosce gia' (con l'ultimo stato che ricorda)."""
@@ -382,7 +414,11 @@ class Ponte:
 
     def _vista(self, p: dict, num: int, canale: int, rx: float, porta: int) -> None:
         """Ogni pacchetto di una radio della squadra aggiorna la sua scheda per la pagina della rete."""
-        if num == self.mio_num or canale not in self.canali_ok or p.get("viaMqtt"):
+        if num == self.mio_num or p.get("viaMqtt"):
+            return
+        if canale not in self.canali_ok:
+            if not p.get("pkiEncrypted"):
+                self._sentita_altrove(num, canale)
             return
         if p.get("pkiEncrypted") and num not in self.viste:
             return      # messaggio diretto cifrato per il nodo: non dice su che canale sta chi lo manda
