@@ -255,13 +255,13 @@ def test_registro_delle_radio_della_squadra(tmp_path, caplog):
     f = tmp_path / "radio-squadra.json"
     r = m.RadioSquadra(str(f))
     ora = time.time()
-    r.segna(0x1234ABCD, ora - 10)
+    r.segna(0x1234ABCD, ora - 10, "CNSAS")
     r.segna(0x1234ABCD, ora - 100)          # piu' vecchio: non torna indietro
     assert 0x1234ABCD in r and 0x99999999 not in r and r.radio[0x1234ABCD] == ora - 10
     r.salva(subito=True)
     assert oct(f.stat().st_mode)[-3:] == "600"
     d = json.loads(f.read_text())
-    assert d == {"formato": 2, "radio": {"!1234abcd": [round(ora - 10), []]}}, "dalla 1.35.0 anche i canali"
+    assert d == {"formato": 2, "radio": {"!1234abcd": [round(ora - 10), ["CNSAS"]]}}, "dalla 1.35.0 anche i canali"
     # il formato della 1.15.0 (senza il canale) si legge ancora
     d = {"formato": 1, "radio": {"!1234abcd": round(ora - 10)}}
     d["radio"]["!0000000a"] = ora - 100 * 86400          # di tre mesi fa: esce

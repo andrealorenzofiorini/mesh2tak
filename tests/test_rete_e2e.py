@@ -181,7 +181,7 @@ class Rete:
         self.ponte.copertura = m.Copertura(str(cartella / "pi" / "copertura-vuota.json"))
         self.g.copertura = self.ponte.copertura_per_la_pagina
         self.ponte.storico = m.Storico(str(cartella / "pi" / "storico.json"))      # dalla 1.16.0
-        self.g.storico = self.ponte.storico.dati
+        self.g.storico = self.ponte.storico_per_la_pagina
         self.ponte.mio_num, self.ponte.nodo_nome, self.ponte.nodo_nome_breve = 0x11111111, "Gateway di prova", "PROV"
         self.ponte.canali = {0: m.Canale(0, "CNSAS-VA", True), 1: m.Canale(1, "Public", False)}
         self.ponte.canali_ok = {0}
@@ -978,7 +978,7 @@ def prepara_copertura(rete):
     squadra (ruolo Router, posizione impostata) con un sesto quadretto raggiunto tramite lui."""
     p = rete.ponte
     ora = time.time()
-    p.squadra.segna(RIPETITORE, ora)
+    p.squadra.segna(RIPETITORE, ora, "CNSAS")
     with p._lock:
         v = p._vista_di(RIPETITORE)
         v.nome, v.nome_breve, v.modello, v.ruolo = "Ripetitore Velate", "RVEL", "THINKNODE_M6", "ROUTER"

@@ -127,7 +127,9 @@ Le radio della squadra sono solo quelle che il gateway ha decifrato con la chiav
 database del nodo ricorda per ogni radio può essere vecchio. Dalla 1.35.0 il canale della squadra è uno solo, il
 primo canale privato del nodo (quello su cui il gateway trasmette): gli altri canali privati, per esempio quelli di
 un'altra rete aggiunti dall'app, restano sulla radio ma non arrivano né al TAK Server né alla pagina
-(`canali = squadra` in `mesh2tak.conf`; `privati` li riporta tutti, come fino alla 1.34.0). Un nodo fisso della squadra (ruolo `ROUTER`, `ROUTER_LATE`, `ROUTER_CLIENT`, `REPEATER`,
+(`canali = squadra` in `mesh2tak.conf`; `privati` li riporta tutti, come fino alla 1.34.0). Una radio compare
+sulla pagina, nella copertura, nell'andamento dei ripetitori e sul TAK Server solo dopo che il gateway l'ha sentita
+su un canale inoltrato: il canale che il database del nodo ricorda non basta. Un nodo fisso della squadra (ruolo `ROUTER`, `ROUTER_LATE`, `ROUTER_CLIENT`, `REPEATER`,
 `CLIENT_BASE` o posizione impostata a mano) è un ripetitore. Ogni pacchetto porta l'ultimo byte di chi l'ha
 ripetuto per ultimo (`relay_node`, firmware 2.6 e successivi): se una sola radio della squadra finisce con quel
 byte, il gateway sa quale ripetitore lo ha portato. Le posizioni arrivate con un solo passaggio da un ripetitore fisso

@@ -349,7 +349,7 @@ def main(argv=None) -> int:
                 gestione.radio = GestioneRadio(ponte)
             gestione.icone = ponte.imposta_icone
             gestione.copertura = ponte.copertura_per_la_pagina
-            gestione.storico = ponte.storico.dati
+            gestione.storico = ponte.storico_per_la_pagina      # (1.35.0) solo i ripetitori della squadra
             gestione.avvia()
             if gestione.nodo_pagina:
                 dove = [f"pagina nel browser sulla porta {cfg.gestione_porta_pagina}"] if cfg.gestione_porta_pagina else []

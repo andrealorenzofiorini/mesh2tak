@@ -161,8 +161,8 @@ class RadioSquadra:
     radio sentite quando il canale principale del nodo era un altro (per esempio il pubblico LongFast prima
     dell'installazione): all'avvio il ponte prende dal database solo queste.
     Su file: {"formato": 2, "radio": {"!1234abcd": [ultima volta, ["nome del canale", ...]]}}. Il formato 1, senza i
-    canali ({"!1234abcd": ultima volta}), si legge ancora: quelle radio sono "da confermare" finche' non si fanno
-    sentire di nuovo (vedi filtra e da_confermare)."""
+    canali ({"!1234abcd": ultima volta}), si legge ancora, ma quelle radio non contano finche' il ponte non sa su che
+    canale stanno (vedi filtra): sulla pagina e sul TAK Server compaiono solo radio sentite sul canale della squadra."""
 
     TIENI_S = 90 * 86400            # una radio non sentita da tre mesi esce
     MASSIMO = 2000
@@ -173,7 +173,7 @@ class RadioSquadra:
         self.percorso = percorso
         self._lock = threading.Lock()
         self.radio: Dict[int, float] = {}
-        self.canali: Dict[int, List[str]] = {}     # vuoto: non si sa ancora (file della 1.34.0 o prima)
+        self.canali: Dict[int, List[str]] = {}     # vuoto: non si sa (file della 1.34.0 o prima): non conta
         self._da_salvare = False
         self._salvata = time.monotonic()
         if percorso:
@@ -204,21 +204,17 @@ class RadioSquadra:
                 self.radio, self.canali = {}, {}
 
     def __contains__(self, num) -> bool:
+        """Della squadra: sentita su un canale inoltrato (dalla 1.35.0 non basta essere ricordata)."""
         with self._lock:
-            return num in self.radio
+            return num in self.radio and bool(self.canali.get(num))
 
     def numeri(self) -> List[int]:
         with self._lock:
-            return list(self.radio)
+            return [n for n in self.radio if self.canali.get(n)]
 
     def canali_di(self, num: int) -> List[str]:
         with self._lock:
             return list(self.canali.get(num) or [])
-
-    def da_confermare(self, num: int) -> bool:
-        """(1.35.0) Ricordata senza sapere su che canale (file della 1.34.0 o prima) e non ancora risentita."""
-        with self._lock:
-            return num in self.radio and not self.canali.get(num)
 
     def segna(self, num: int, quando: float, canale: Optional[str] = None) -> None:
         with self._lock:
@@ -237,21 +233,12 @@ class RadioSquadra:
         if nuova:
             log.info("Radio della squadra: !%08x sentita sul canale della squadra", num)
 
-    def togli(self, num: int) -> bool:
-        with self._lock:
-            if num not in self.radio:
-                return False
-            del self.radio[num]
-            self.canali.pop(num, None)
-            self._da_salvare = True
-            return True
-
     def filtra(self, inoltrati: Set[str], dal_nodo: Callable[[int], Optional[str]]) -> Dict[int, List[str]]:
-        """(1.35.0) Escono le radio che non sono state sentite su nessuno dei canali 'inoltrati' (i nomi dei canali
-        che il gateway porta adesso al TAK Server e alla pagina). Per una radio da confermare decide 'dal_nodo': il
-        canale privato su cui il nodo l'ha sentita presentarsi (NodeInfo), o None se non si sa. Un canale pubblico
-        non dice niente: anche le radio della squadra rispondono li' a chi chiede chi sono. Se non si sa, la radio
-        resta da confermare. Restituisce quelle tolte, con i canali su cui erano state sentite."""
+        """(1.35.0) Restano solo le radio sentite su uno dei canali 'inoltrati' (i nomi dei canali che il gateway porta
+        adesso al TAK Server e alla pagina). Di una radio ricordata senza i canali (file della 1.34.0 o prima) decide
+        'dal_nodo': il canale su cui il nodo l'ha sentita presentarsi (NodeInfo, decifrato con la sua chiave), o None.
+        Se e' un canale inoltrato resta; altrimenti esce, e se e' della squadra rientra appena trasmette.
+        Restituisce quelle tolte, con i canali su cui erano state sentite (vuoto se non si sa)."""
         with self._lock:
             senza = [n for n in self.radio if not self.canali.get(n)]
         decisi = {n: dal_nodo(n) for n in senza}          # fuori dal lock: chiede al nodo
@@ -261,9 +248,7 @@ class RadioSquadra:
                 noti = self.canali.get(num) or []
                 if not noti:
                     canale = decisi.get(num)
-                    if canale is None:
-                        continue                            # non si sa: resta, da confermare
-                    noti = [canale]
+                    noti = [canale] if canale is not None else []
                     if canale in inoltrati:
                         self.canali[num] = noti
                         self._da_salvare = True
