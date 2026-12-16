@@ -120,6 +120,10 @@ class Ponte:
                 if isinstance(c, list) and len(c) == 3 and isinstance(c[0], int) and 0 <= c[0] <= 7:
                     canali[c[0]] = Canale(c[0], pulisci(c[1], 30), bool(c[2]))
             ok = {i for i in remoto.get("canali_ok") or [] if i in canali}
+            if "modo_canali" not in remoto:
+                # (1.35.0) un gateway di prima porta tutti i suoi canali privati, anche quelli di un'altra rete: qui
+                # se ne prendono solo quelli che sceglierebbe questo server (di serie il solo canale della squadra)
+                ok &= scegli_canali(canali, self.cfg.canali)
             if remoto.get("preset") in PRESET_LORA:
                 preset = remoto["preset"]
             salti = int(numero(remoto.get("salti"), 1, 7, 0) or 3)
@@ -156,6 +160,7 @@ class Ponte:
             # la chiave pubblica del nodo: e' la "chiave amministratore" da mettere sulle radio da gestire
             self.nodo_chiave_pubblica = pulisci(utente.get("publicKey"), 64) or self.nodo_chiave_pubblica
         self._descrivi_nodo()
+        self._togli_altri_canali()
         self._carica_database()
         self._carica_viste()
         for inoltro in self._inoltri():
@@ -176,8 +181,14 @@ class Ponte:
         nome = info.get("user", {}).get("longName", "?")
         log.info("Collegato al nodo Meshtastic '%s' (!%08x) - %s", nome, self.mio_num or 0,
                  descrivi_collegamento(self.cfg.collegamento))
+        squadra = self.cfg.canali.strip().lower() == "squadra"
         for c in self.canali.values():
-            stato = "INOLTRATO" if c.indice in self.canali_ok else "ignorato"
+            if c.indice in self.canali_ok:
+                stato = "INOLTRATO"
+            elif c.privato and squadra:
+                stato = "ignorato: non e' il canale della squadra"   # (1.35.0) per esempio quello di un'altra rete
+            else:
+                stato = "ignorato"
             log.info("  canale %d '%s' (%s): %s", c.indice, c.nome,
                      "privato" if c.privato else "pubblico, chiave nota a tutti", stato)
         if not self.canali_ok:
@@ -246,6 +257,64 @@ class Ponte:
         solo quando ne riceve il nome (NodeInfo): prima vale 0, che dove il canale della squadra e' il primario
         faceva passare per radio della squadra anche gli estranei sentiti sul canale pubblico (fino alla 1.9.0)."""
         return bool(info.get("user")) and int(info.get("channel", 0) or 0) in self.canali_ok
+
+    def _togli_altri_canali(self) -> None:
+        """(1.35.0) Solo il canale della squadra: quello che e' entrato da un canale che adesso non si inoltra esce.
+
+        Fino alla 1.34.0 il gateway portava tutti i canali privati del nodo, anche quelli di un'altra rete aggiunti
+        dall'app (per esempio SOS-Italia): le loro radio finivano nell'elenco della squadra, nello storico dei
+        ripetitori e nella copertura, e la mappa della pagina si allargava fin dove stavano. Qui escono, una volta
+        sola; lo stesso succede se in seguito si smette di inoltrare un canale. Una radio ricordata senza il canale
+        (file della 1.34.0 o prima) resta se il nodo l'ha sentita presentarsi (NodeInfo) su un canale inoltrato; se non
+        si sa, esce, e se e' della squadra rientra appena trasmette.
+
+        Dallo storico e dalla copertura si toglie solo quello che sicuramente non e' della squadra: le radio sentite su
+        un altro canale del nodo e quelle di cui non si sapeva il canale. Della copertura, che non dice di chi e' un
+        quadretto, escono i quadretti dove il nodo ricorda l'ultima posizione di quelle radio, tranne quelli dove si
+        trova anche una radio che resta o il gateway. Se il canale della squadra cambia nome resta tutto: le radio
+        escono solo dall'elenco e rientrano appena trasmettono."""
+        with self._lock:
+            if not self.canali or not self.canali_ok:
+                return          # canali non letti o niente da inoltrare: meglio non toccare nulla
+            inoltrati = {self.canali[i].nome for i in self.canali_ok if i in self.canali}
+            sul_nodo = {c.nome for c in self.canali.values()}
+
+        def dal_nodo(num: int) -> Optional[str]:
+            info = self._info(num)
+            if not info.get("user"):
+                return None
+            c = self.canali.get(int(info.get("channel", 0) or 0))
+            return c.nome if c else None
+
+        tolte = self.squadra.filtra(inoltrati, dal_nodo)
+        if not tolte:
+            return
+        with self._lock:
+            for num in tolte:          # in memoria: un nodo ricollegato dopo che gli si sono cambiati i canali
+                self.viste.pop(num, None)
+                self.stato.pop(num, None)
+        # sicuramente non della squadra: sentite su un altro canale del nodo, o di cui non si sapeva il canale
+        estranee = [num for num, canale in tolte.items()
+                    if canale is None or (canale in sul_nodo and canale not in inoltrati)]
+
+        def cella(num: Optional[int]) -> Optional[Tuple[int, int]]:
+            pos = self._info(num).get("position") or {}
+            lat_i, lon_i = pos.get("latitudeI"), pos.get("longitudeI")
+            if isinstance(lat_i, int) and isinstance(lon_i, int) and (lat_i or lon_i):
+                return Copertura.quadretto(lat_i * 1e-7, lon_i * 1e-7)
+            return None
+        restano = {cella(n) for n in self.squadra.numeri() + [self.mio_num]} - {None}
+        celle = ({cella(n) for n in estranee} - {None}) - restano
+        ripetitori = self.storico.togli({f"!{n:08x}" for n in estranee})
+        quadretti = self.copertura.togli(celle)
+        nomi = sorted(self._nome(n) for n in tolte)
+        log.info("Solo il canale della squadra: tolte %d radio sentite su altri canali o senza un canale noto (%s%s)%s",
+                 len(tolte), ", ".join(nomi[:8]), f" e altre {len(nomi) - 8}" if len(nomi) > 8 else "",
+                 f"; dallo storico {ripetitori} ripetitori, dalla copertura {quadretti} quadretti"
+                 if ripetitori or quadretti else "")
+        self.squadra.salva(subito=True)
+        self.storico.salva(subito=True)
+        self.copertura.salva(subito=True)
 
     def _carica_viste(self) -> None:
         """All'avvio, le radio della squadra che il nodo conosce gia' (con l'ultimo stato che ricorda)."""
@@ -319,7 +388,9 @@ class Ponte:
             return      # messaggio diretto cifrato per il nodo: non dice su che canale sta chi lo manda
         d = p.get("decoded") or {}
         if not p.get("pkiEncrypted"):
-            self.squadra.segna(num, rx)     # decifrato con la chiave del canale: e' davvero della squadra
+            # decifrato con la chiave del canale: e' davvero della squadra (dalla 1.35.0 si ricorda anche quale canale)
+            c = self.canali.get(canale)
+            self.squadra.segna(num, rx, c.nome if c else None)
         with self._lock:
             v = self._vista_di(num)
             v.ultimo = max(v.ultimo, rx)

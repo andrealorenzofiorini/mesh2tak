@@ -335,7 +335,10 @@ function fattiRaspberry(dl, d, p) {
 function canali(d) {
   const c = (d.nodo && d.nodo.canali) || [];
   if (!c.length) return "non ancora letti";
-  return c.map(x => x.nome + (x.privato ? " (squadra" + (x.inoltrato ? ", inoltrato" : "") + ")" : " (pubblico)")).join(", ");
+  // dalla 1.35.0 si inoltra solo il canale della squadra: un altro canale privato (per esempio quello di un'altra rete)
+  // resta sulla radio ma non arriva al TAK Server
+  return c.map(x => x.nome + " (" + (x.inoltrato ? (x.privato ? "squadra, inoltrato" : "pubblico, inoltrato")
+                                                 : (x.privato ? "privato, non inoltrato" : "pubblico")) + ")").join(", ");
 }
 
 function valutaPonte(p) {

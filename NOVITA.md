@@ -3,6 +3,15 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.35.0
+
+- **Al TAK Server e alla pagina della rete arriva solo il canale della squadra.** Fino alla 1.34.0 il gateway portava tutti i canali privati della sua radio: un canale di un'altra rete aggiunto dall'app (per esempio SOS-Italia) faceva arrivare le radio di quella rete sulla mappa TAK, con il colore della squadra, nell'elenco delle radio, tra i ripetitori e nella copertura. La mappa della pagina si allargava fin dove stavano, e la copertura della squadra spariva sotto il segno del gateway.
+- Il canale della squadra è il primo canale privato della radio del gateway, lo stesso su cui il gateway trasmette. Gli altri canali restano sulla radio come sono stati scelti, ma mesh2tak li ignora. Nella scheda del gateway compaiono come «privato, non inoltrato».
+- **Al primo avvio il gateway toglie da solo quello che era entrato dagli altri canali**: le radio dall'elenco della squadra, i loro ripetitori dallo storico e, dalla copertura, i quadretti dove si trovavano (non quelli dove c'è anche una radio della squadra). Il registro del gateway dice quante e quali. Una radio della squadra di cui il gateway non sapeva ancora il canale esce dall'elenco e rientra appena trasmette.
+- Chi vuole davvero tutti i canali privati mette `canali = privati` nella configurazione del gateway, come prima; la scelta resta anche dopo gli aggiornamenti.
+- Il server che converte i pacchetti di un gateway non ancora aggiornato prende solo il canale della squadra anche da lui.
+- Vanno aggiornati il server della rete e i gateway: **prima il server, poi i gateway**. Il TAK Server non riparte. Le radio delle altre reti spariscono dalla mappa TAK quando scade la loro ultima posizione: al più tardi dopo il tempo di validità impostato (di serie un'ora e mezza).
+
 ## 1.34.0
 
 - **Il firmware della radio del gateway si aggiorna dalla pagina della rete.** In «Gestisci il Raspberry» c'è la sezione «Firmware della radio»: dice la versione di meshtasticd che il gateway ha e se ne è uscita una nuova, e un pulsante la installa. Finora si faceva solo dal terminale del Raspberry (`--aggiorna-meshtasticd`, che resta).

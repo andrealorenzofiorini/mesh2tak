@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-VERSIONE = "1.34.0"
+VERSIONE = "1.35.0"
 CONFIG_PREDEFINITA = "/etc/mesh2tak/mesh2tak.conf"
 
 log = logging.getLogger("mesh2tak")
@@ -103,6 +103,9 @@ PRESET_LORA = {
 PRESET_RETE = "MEDIUM_FAST"
 PRESET_AMMESSI = ("MEDIUM_FAST", "MEDIUM_SLOW", "LONG_FAST", "LONG_MODERATE", "LONG_SLOW", "SHORT_FAST", "SHORT_SLOW")
 
+# Quali canali del nodo il gateway porta al TAK Server e alla pagina (vedi Config.canali e scegli_canali)
+MODI_CANALI = ("squadra", "privati", "tutti")
+
 
 # --------------------------------------------------------------------------
 # Configurazione
@@ -120,7 +123,10 @@ class Config:
     chiave: str = "/etc/mesh2tak/client.key"
     ca_server: str = "/etc/mesh2tak/server-ca.pem"
     collegamento: str = "tcp:127.0.0.1:4403"
-    canali: str = "privati"
+    # dalla 1.35.0: quali canali del nodo vanno al TAK Server e alla pagina. "squadra" (di serie) = solo il canale
+    # della squadra, il primo canale privato, quello su cui il gateway trasmette; "privati" = tutti i canali con
+    # chiave propria (fino alla 1.34.0 era questo il valore di serie); "tutti"; oppure un elenco di numeri (0,2)
+    canali: str = "squadra"
     errore_massimo_m: float = 200.0
     validita_min: float = 90.0
     aggiornamento_min: float = 2.0     # ogni quanto si ripetono al server le posizioni ancora valide
@@ -263,11 +269,11 @@ def carica_config(percorso: str) -> Config:
     if cfg.squadra not in SQUADRE.values():
         raise ErroreConfig(f"squadra '{cfg.squadra}' non valida: usa uno di {', '.join(SQUADRE.values())}")
     modo = cfg.canali.strip().lower()
-    if modo not in ("privati", "tutti"):
+    if modo not in MODI_CANALI:
         try:
             indici = [int(x) for x in modo.replace(";", ",").split(",") if x.strip()]
         except ValueError:
-            raise ErroreConfig("canali deve essere 'privati', 'tutti' o un elenco di numeri (es. 1,2)")
+            raise ErroreConfig("canali deve essere 'squadra', 'privati', 'tutti' o un elenco di numeri (es. 0,2)")
         if not indici or any(i < 0 or i > 7 for i in indici):
             raise ErroreConfig("i numeri dei canali vanno da 0 a 7")
     tipo_colleg, _, _ = cfg.collegamento.partition(":")

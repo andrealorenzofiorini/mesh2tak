@@ -129,6 +129,16 @@ class Copertura:
             with self._lock:
                 self._da_salvare = True
 
+    def togli(self, celle: Set[Tuple[int, int]]) -> int:
+        """(1.35.0) Toglie i quadretti dati (x, y): raccolti da radio che non sono della squadra. Quanti ne ha tolti."""
+        with self._lock:
+            via = [k for k in celle if k in self.celle]
+            for k in via:
+                del self.celle[k]
+            if via:
+                self._da_salvare = True
+            return len(via)
+
     def azzera(self) -> None:
         with self._lock:
             self.celle.clear()
@@ -145,10 +155,12 @@ class Copertura:
 
 
 class RadioSquadra:
-    """Le radio sentite davvero sul canale della squadra (dalla 1.15.0), con l'ultima volta. Il database del nodo
-    Meshtastic segna come "della squadra" anche radio sentite quando il canale principale del nodo era un altro (per
-    esempio il pubblico LongFast prima dell'installazione): all'avvio il ponte prende dal database solo queste.
-    Su file: {"formato": 1, "radio": {"!1234abcd": ultima volta}}."""
+    """Le radio sentite davvero sul canale della squadra (dalla 1.15.0), con l'ultima volta e, dalla 1.35.0, il nome
+    del canale su cui sono state sentite. Il database del nodo Meshtastic segna come "della squadra" anche radio
+    sentite quando il canale principale del nodo era un altro (per esempio il pubblico LongFast prima
+    dell'installazione): all'avvio il ponte prende dal database solo queste.
+    Su file: {"formato": 2, "radio": {"!1234abcd": [ultima volta, "nome del canale"]}}; il formato 1, senza il canale
+    ({"!1234abcd": ultima volta}), si legge ancora e il canale lo decide il ponte (filtra)."""
 
     TIENI_S = 90 * 86400            # una radio non sentita da tre mesi esce
     MASSIMO = 2000
@@ -158,39 +170,83 @@ class RadioSquadra:
         self.percorso = percorso
         self._lock = threading.Lock()
         self.radio: Dict[int, float] = {}
+        self.canale: Dict[int, Optional[str]] = {}     # None: non si sa (file della 1.34.0 o prima)
         self._da_salvare = False
         self._salvata = time.monotonic()
         if percorso:
             try:
                 with open(percorso, encoding="utf-8") as f:
                     d = json.load(f)
-                if not isinstance(d, dict) or d.get("formato") != 1 or not isinstance(d.get("radio"), dict):
+                if not isinstance(d, dict) or d.get("formato") not in (1, 2) or not isinstance(d.get("radio"), dict):
                     raise ValueError("formato sconosciuto")
                 limite = time.time() - self.TIENI_S
-                for chiave, quando in d["radio"].items():
+                for chiave, voce in d["radio"].items():
+                    quando, canale = voce, None
+                    if d["formato"] == 2:
+                        if not isinstance(voce, list) or len(voce) != 2:
+                            continue
+                        quando, canale = voce
+                        if canale is not None and not (isinstance(canale, str) and 0 < len(canale) <= 40):
+                            continue
                     if (isinstance(chiave, str) and re.fullmatch(r"![0-9a-f]{8}", chiave)
                             and isinstance(quando, (int, float)) and not isinstance(quando, bool) and quando > limite):
-                        self.radio[int(chiave[1:], 16)] = float(quando)
+                        num = int(chiave[1:], 16)
+                        self.radio[num] = float(quando)
+                        self.canale[num] = canale
             except FileNotFoundError:
                 pass
             except (OSError, ValueError) as e:
                 log.warning("Radio della squadra: %s non valido (%s), riparto da zero", percorso, e)
+                self.radio, self.canale = {}, {}
 
     def __contains__(self, num) -> bool:
         with self._lock:
             return num in self.radio
 
-    def segna(self, num: int, quando: float) -> None:
+    def numeri(self) -> List[int]:
         with self._lock:
-            if self.radio.get(num, 0.0) >= quando:
-                return
-            if num not in self.radio and len(self.radio) >= self.MASSIMO:
-                del self.radio[min(self.radio, key=self.radio.get)]
+            return list(self.radio)
+
+    def segna(self, num: int, quando: float, canale: Optional[str] = None) -> None:
+        with self._lock:
             nuova = num not in self.radio
-            self.radio[num] = quando
+            cambia = canale is not None and self.canale.get(num) != canale
+            if not nuova and self.radio[num] >= quando and not cambia:
+                return
+            if nuova and len(self.radio) >= self.MASSIMO:
+                vecchia = min(self.radio, key=self.radio.get)
+                del self.radio[vecchia]
+                self.canale.pop(vecchia, None)
+            self.radio[num] = max(self.radio.get(num, 0.0), quando)
+            if canale is not None or nuova:
+                self.canale[num] = canale
             self._da_salvare = True
         if nuova:
             log.info("Radio della squadra: !%08x sentita sul canale della squadra", num)
+
+    def filtra(self, inoltrati: Set[str], dal_nodo: Callable[[int], Optional[str]]) -> Dict[int, Optional[str]]:
+        """(1.35.0) Restano solo le radio sentite su uno dei canali 'inoltrati' (i nomi dei canali che il gateway porta
+        adesso al TAK Server). Per una radio ricordata senza il canale lo dice 'dal_nodo' (None: non si sa).
+        Restituisce quelle tolte, con il canale su cui erano state sentite (None se non si sapeva)."""
+        with self._lock:
+            senza = [n for n in self.radio if self.canale.get(n) is None]
+        decisi = {n: dal_nodo(n) for n in senza}          # fuori dal lock: chiede al nodo
+        tolte: Dict[int, Optional[str]] = {}
+        with self._lock:
+            for num in list(self.radio):
+                canale = self.canale.get(num)
+                if canale is None:
+                    canale = decisi.get(num)
+                    if canale is not None:
+                        self.canale[num] = canale
+                        self._da_salvare = True
+                if canale is None or canale not in inoltrati:
+                    del self.radio[num]
+                    self.canale.pop(num, None)
+                    tolte[num] = canale
+            if tolte:
+                self._da_salvare = True
+        return tolte
 
     def salva(self, subito: bool = False) -> None:
         if not self.percorso:
@@ -198,7 +254,7 @@ class RadioSquadra:
         with self._lock:
             if not self._da_salvare or (not subito and time.monotonic() - self._salvata < self.SALVA_OGNI_S):
                 return
-            dati = {"formato": 1, "radio": {f"!{n:08x}": round(q) for n, q in self.radio.items()}}
+            dati = {"formato": 2, "radio": {f"!{n:08x}": [round(q), self.canale.get(n)] for n, q in self.radio.items()}}
             self._da_salvare = False
             self._salvata = time.monotonic()
         try:
@@ -295,6 +351,17 @@ class Storico:
                     del self.ripetitori[chiave]
             self._da_salvare = True
             return True
+
+    def togli(self, chiavi: Set[str]) -> int:
+        """(1.35.0) Toglie i ripetitori dati ("!1234abcd"): radio che non sono della squadra. Quanti ne ha tolti."""
+        with self._lock:
+            via = [k for k in self.ripetitori if k in chiavi]
+            for k in via:
+                del self.ripetitori[k]
+                self._ripetuti.pop(k, None)
+            if via:
+                self._da_salvare = True
+            return len(via)
 
     def dati(self) -> dict:
         with self._lock:

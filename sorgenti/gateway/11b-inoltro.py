@@ -249,7 +249,9 @@ def descrizione_del_nodo(ponte: "Ponte", iface) -> dict:
         pass
     return {"num": ponte.mio_num, "preset": ponte.preset, "salti": ponte.hop_limit, "potenza_dbm": ponte.potenza_dbm,
             "regione": ponte.regione, "canali": [[c.indice, c.nome, bool(c.privato)] for c in ponte.canali.values()],
-            "canali_ok": sorted(ponte.canali_ok), "nodi": nodi}
+            "canali_ok": sorted(ponte.canali_ok), "nodi": nodi,
+            # (1.35.0) i canali li ha scelti il gateway con questa regola: chi converte se ne fida (vedi collega)
+            "modo_canali": ponte.cfg.canali.strip().lower()}
 
 
 class GatewayInPausa(ConnectionError):

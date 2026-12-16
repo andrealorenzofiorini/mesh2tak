@@ -428,13 +428,27 @@ def leggi_canali(iface, cfg: Config) -> Tuple[Dict[int, Canale], Set[int]]:
             continue
         psk = bytes(ch.settings.psk)
         canali[ch.index] = Canale(ch.index, ch.settings.name or nome_preset(preset), len(psk) >= 16)
-    modo = cfg.canali.strip().lower()
+    return canali, scegli_canali(canali, cfg.canali)
+
+
+def scegli_canali(canali: Dict[int, Canale], modo: str) -> Set[int]:
+    """I canali del nodo da portare al TAK Server e alla pagina della rete.
+
+    Dalla 1.35.0 di serie ("squadra") e' uno solo: il canale della squadra, cioe' il primo canale privato, lo stesso su
+    cui il gateway trasmette. Fino alla 1.34.0 erano tutti i canali privati ("privati"): finche' il nodo aveva solo la
+    squadra era lo stesso, ma un canale privato di un'altra rete aggiunto dall'app (per esempio SOS-Italia) portava
+    sulla mappa e nella pagina anche le radio di quella rete, come se fossero della squadra."""
+    modo = (modo or "").strip().lower()
+    privati = sorted(i for i, c in canali.items() if c.privato)
+    if modo == "squadra":
+        return set(privati[:1])
     if modo == "privati":
-        ok = {i for i, c in canali.items() if c.privato}
-    elif modo == "tutti":
-        ok = set(canali)
-    else:
-        ok = {int(x) for x in modo.replace(";", ",").split(",") if x.strip()} & set(canali)
-    return canali, ok
+        return set(privati)
+    if modo == "tutti":
+        return set(canali)
+    try:
+        return {int(x) for x in modo.replace(";", ",").split(",") if x.strip()} & set(canali)
+    except ValueError:
+        return set(privati[:1])
 
 

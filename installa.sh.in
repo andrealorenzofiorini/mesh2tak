@@ -1231,7 +1231,14 @@ vecchio() {  # valore gia' impostato in una configurazione precedente
     sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^#;]*\).*/\1/p" "$CONF" | head -n1 | sed 's/[[:space:]]*$//' || true
   fi
 }
-CANALI=$(vecchio canali); CANALI=${CANALI:-privati}
+CANALI=$(vecchio canali); CANALI=${CANALI:-squadra}
+# dalla 1.35.0 di serie si porta al TAK Server solo il canale della squadra. Fino alla 1.34.0 il valore di serie era
+# "privati" (tutti i canali con chiave propria, anche quelli di un'altra rete aggiunti dall'app): una configurazione
+# scritta da quelle versioni passa a "squadra" una volta sola; chi poi rimette "privati" a mano, lo tiene.
+if [ "$CANALI" = privati ] && [ -f "$CONF" ] && ! grep -q '^# squadra = solo il canale della squadra' "$CONF"; then
+  CANALI=squadra
+  ok "canali: al TAK Server e alla pagina della rete arriva solo il canale della squadra (prima tutti i canali privati)"
+fi
 SQUADRA=$(vecchio squadra); SQUADRA=${SQUADRA:-Cyan}
 VALIDITA=$(vecchio validita_min); VALIDITA=${VALIDITA:-90}
 AGGIORNAMENTO=$(vecchio aggiornamento_min); AGGIORNAMENTO=${AGGIORNAMENTO:-2}
@@ -1300,7 +1307,8 @@ conversione = $CONVERSIONE
 
 [meshtastic]
 collegamento = $COLLEGAMENTO
-# privati = solo i canali con chiave propria (consigliato) | tutti | elenco, es. 1,2
+# squadra = solo il canale della squadra, il primo canale privato del nodo (consigliato) | privati = tutti i canali
+# con chiave propria, anche quelli di altre reti | tutti | elenco, es. 0,2
 canali = $CANALI
 
 [mappa]
