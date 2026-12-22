@@ -367,7 +367,8 @@ def test_radio_estranee_ricordate_dal_nodo_non_entrano(ponte):  # noqa: F811
         0x11111111: {"lastHeard": ora - 60, "position": {"latitudeI": 458000000, "longitudeI": 88000000}},
         0x22222222: {"lastHeard": ora - 60, "channel": 1, "user": {"longName": "Estraneo LongFast"},
                      "position": {"latitudeI": 458100000, "longitudeI": 88100000}},
-        0x33333333: {"lastHeard": ora - 60, "user": {"longName": "08-ROSSI", "shortName": "08RO"},
+        0x33333333: {"lastHeard": ora - 60, "user": {"longName": "08-ROSSI", "shortName": "08RO",
+                                                     "hwModel": "TRACKER_T1000_E"},
                      "position": {"latitudeI": 458200000, "longitudeI": 88200000, "time": ora - 60}},
         # 1.15.0: col nome e il canale 0 come una radio della squadra, ma sentita quando il primario del nodo era
         # ancora il pubblico: il ponte non l'ha mai sentita sul canale della squadra

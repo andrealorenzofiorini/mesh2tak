@@ -261,7 +261,7 @@ def test_registro_delle_radio_della_squadra(tmp_path, caplog):
     r.salva(subito=True)
     assert oct(f.stat().st_mode)[-3:] == "600"
     d = json.loads(f.read_text())
-    assert d == {"formato": 2, "radio": {"!1234abcd": [round(ora - 10), ["CNSAS"]]}}, "dalla 1.35.0 anche i canali"
+    assert d == {"formato": 3, "radio": {"!1234abcd": [round(ora - 10), ["CNSAS"]]}}, "dalla 1.35.0 anche i canali"
     # il formato della 1.15.0 (senza il canale) si legge ancora
     d = {"formato": 1, "radio": {"!1234abcd": round(ora - 10)}}
     d["radio"]["!0000000a"] = ora - 100 * 86400          # di tre mesi fa: esce

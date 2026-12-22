@@ -255,9 +255,9 @@ class Ponte:
     def _canale_della_radio(self, num: int, info: dict) -> int:
         """(1.35.0) Il canale da mostrare per una posizione presa dal database del nodo: quello inoltrato su cui la
         radio e' stata sentita. Il database ricorda il canale dell'ultima presentazione (NodeInfo), che per una radio
-        della squadra puo' essere il pubblico: F161 compariva "sul canale MediumFast". Se non si sa: -1, nessuno."""
+        della squadra puo' essere il pubblico, dove risponde a chi chiede chi e'. Se non si sa: -1, nessuno."""
         nomi = self.squadra.canali_di(num)
-        dal_nodo = int(info.get("channel", 0) or 0)
+        dal_nodo = int(info.get("channel", 0) or 0) if self._presentata(info) else -1
         with self._lock:
             for i in sorted(self.canali_ok):
                 c = self.canali.get(i)
@@ -265,11 +265,15 @@ class Ponte:
                     return i
             return dal_nodo if dal_nodo in self.canali_ok else -1
 
-    def _canale_noto(self, info: dict) -> bool:
-        """La radio ricordata dal nodo e' davvero del canale della squadra. Il nodo segna il canale di una radio
-        solo quando ne riceve il nome (NodeInfo): prima vale 0, che dove il canale della squadra e' il primario
-        faceva passare per radio della squadra anche gli estranei sentiti sul canale pubblico (fino alla 1.9.0)."""
-        return bool(info.get("user")) and int(info.get("channel", 0) or 0) in self.canali_ok
+    @staticmethod
+    def _presentata(info: dict) -> bool:
+        """(1.35.1) Il nodo ha ricevuto il NodeInfo della radio: solo allora ne ricorda il canale, quello su cui l'ha
+        sentita presentarsi. Prima il canale vale 0, il primario (di solito quello della squadra), e la libreria
+        meshtastic da' alla radio un utente provvisorio ("Meshtastic 7e60", modello UNSET). La 1.35.0 prendeva
+        quell'utente per una presentazione: all'aggiornamento una radio di un'altra rete di cui il nodo non sapeva
+        ancora il nome restava tra quelle della squadra. Senza modello vale come provvisorio: nel dubbio non conta."""
+        u = info.get("user")
+        return isinstance(u, dict) and str(u.get("hwModel") or "UNSET") != "UNSET"
 
     def _togli_altri_canali(self) -> None:
         """(1.35.0) Sulla pagina e sul TAK Server solo le radio della squadra: quelle sentite sul canale della squadra.
@@ -280,7 +284,9 @@ class Ponte:
         gateway non sa di aver sentito su un canale inoltrato. Di una radio ricordata dalla 1.34.0 o prima decide il
         canale su cui il nodo l'ha sentita presentarsi: se non e' quello della squadra, o non si sa, esce, e se e'
         della squadra rientra appena trasmette. Il canale pubblico non basta: anche le radio della squadra rispondono
-        li' a chi chiede chi sono (sul gateway "casa" F161 risultava sul canale MediumFast).
+        li' a chi chiede chi sono, e il nodo le ricorda su quel canale. Non si sa nemmeno quando il nodo non ha mai
+        ricevuto il nome della radio (_presentata). Alla 1.35.1 il controllo si ripete una volta per tutte le radio:
+        con la 1.35.0 poteva restare anche una radio di un'altra rete senza nome (RadioSquadra, formato 3).
 
         Escono anche dalla copertura, che non dice di chi e' un quadretto: i quadretti dove il nodo ricorda la loro
         ultima posizione, tranne quelli dove si trova una radio della squadra o il gateway e quelli con ricezioni
@@ -297,7 +303,7 @@ class Ponte:
 
         def dal_nodo(num: int) -> Optional[str]:
             info = self._info(num)
-            if not info.get("user"):
+            if not self._presentata(info):
                 return None
             c = self.canali.get(int(info.get("channel", 0) or 0))
             return c.nome if c is not None else None

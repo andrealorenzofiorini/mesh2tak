@@ -160,9 +160,11 @@ class RadioSquadra:
     dei canali inoltrati su cui sono state sentite. Il database del nodo Meshtastic segna come "della squadra" anche
     radio sentite quando il canale principale del nodo era un altro (per esempio il pubblico LongFast prima
     dell'installazione): all'avvio il ponte prende dal database solo queste.
-    Su file: {"formato": 2, "radio": {"!1234abcd": [ultima volta, ["nome del canale", ...]]}}. Il formato 1, senza i
+    Su file: {"formato": 3, "radio": {"!1234abcd": [ultima volta, ["nome del canale", ...]]}}. Il formato 1, senza i
     canali ({"!1234abcd": ultima volta}), si legge ancora, ma quelle radio non contano finche' il ponte non sa su che
-    canale stanno (vedi filtra): sulla pagina e sul TAK Server compaiono solo radio sentite sul canale della squadra."""
+    canale stanno (vedi filtra): sulla pagina e sul TAK Server compaiono solo radio sentite sul canale della squadra.
+    Il formato 2 (1.35.0) e' uguale al 3, ma i canali si rileggono senza: alla 1.35.0 una radio di un'altra rete senza
+    nome poteva risultare sentita sul canale della squadra (Ponte._presentata), e si ricontrollano tutte una volta."""
 
     TIENI_S = 90 * 86400            # una radio non sentita da tre mesi esce
     MASSIMO = 2000
@@ -180,23 +182,30 @@ class RadioSquadra:
             try:
                 with open(percorso, encoding="utf-8") as f:
                     d = json.load(f)
-                if not isinstance(d, dict) or d.get("formato") not in (1, 2) or not isinstance(d.get("radio"), dict):
+                if not isinstance(d, dict) or d.get("formato") not in (1, 2, 3) or not isinstance(d.get("radio"), dict):
                     raise ValueError("formato sconosciuto")
                 limite = time.time() - self.TIENI_S
+                ricontrollo = 0
                 for chiave, voce in d["radio"].items():
                     quando, canali = voce, []
-                    if d["formato"] == 2:
+                    if d["formato"] >= 2:
                         if not isinstance(voce, list) or len(voce) != 2 or not isinstance(voce[1], list):
                             continue
                         quando, canali = voce
                         if len(canali) > self.MAX_CANALI or not all(isinstance(c, str) and 0 < len(c) <= 40
                                                                     for c in canali):
                             continue
+                        if d["formato"] == 2 and canali:
+                            canali, ricontrollo = [], ricontrollo + 1     # 1.35.0: forse dal nome provvisorio
                     if (isinstance(chiave, str) and re.fullmatch(r"![0-9a-f]{8}", chiave)
                             and isinstance(quando, (int, float)) and not isinstance(quando, bool) and quando > limite):
                         num = int(chiave[1:], 16)
                         self.radio[num] = float(quando)
                         self.canali[num] = list(dict.fromkeys(canali))
+                if ricontrollo:
+                    log.info("Radio della squadra: dalla 1.35.1 si ricontrolla una volta il canale di %d radio (la "
+                             "1.35.0 prendeva per radio della squadra anche radio di cui il nodo non sapeva il nome)",
+                             ricontrollo)
             except FileNotFoundError:
                 pass
             except (OSError, ValueError) as e:
@@ -235,7 +244,7 @@ class RadioSquadra:
 
     def filtra(self, inoltrati: Set[str], dal_nodo: Callable[[int], Optional[str]]) -> Dict[int, List[str]]:
         """(1.35.0) Restano solo le radio sentite su uno dei canali 'inoltrati' (i nomi dei canali che il gateway porta
-        adesso al TAK Server e alla pagina). Di una radio ricordata senza i canali (file della 1.34.0 o prima) decide
+        adesso al TAK Server e alla pagina). Di una radio ricordata senza i canali (file della 1.35.0 o prima) decide
         'dal_nodo': il canale su cui il nodo l'ha sentita presentarsi (NodeInfo, decifrato con la sua chiave), o None.
         Se e' un canale inoltrato resta; altrimenti esce, e se e' della squadra rientra appena trasmette.
         Restituisce quelle tolte, con i canali su cui erano state sentite (vuoto se non si sa)."""
@@ -266,7 +275,7 @@ class RadioSquadra:
         with self._lock:
             if not self._da_salvare or (not subito and time.monotonic() - self._salvata < self.SALVA_OGNI_S):
                 return
-            dati = {"formato": 2, "radio": {f"!{n:08x}": [round(q), list(self.canali.get(n) or [])]
+            dati = {"formato": 3, "radio": {f"!{n:08x}": [round(q), list(self.canali.get(n) or [])]
                                             for n, q in self.radio.items()}}
             self._da_salvare = False
             self._salvata = time.monotonic()

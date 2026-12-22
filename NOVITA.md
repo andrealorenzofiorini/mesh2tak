@@ -3,6 +3,14 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.35.1
+
+- **Corretto un errore della 1.35.0: una radio di un'altra rete poteva restare tra quelle della squadra.** All'aggiornamento la 1.35.0 decideva dal database della radio del gateway quali radio già ricordate erano della squadra. Di una radio di cui la radio del gateway non ha ancora ricevuto il nome, la libreria Meshtastic dà un nome provvisorio («Meshtastic 7e60») e il canale 0, che di solito è quello della squadra: la 1.35.0 la prendeva per una radio sentita lì. Così una radio di un'altra rete senza nome restava sulla mappa TAK, nell'elenco e tra i ripetitori anche dopo che il suo nome era arrivato sul canale dell'altra rete, e il server mandava su di lei gli avvisi «non si sente più» e «si sente di nuovo».
+- Ora una radio di cui la radio del gateway non sa il nome non conta mai come radio della squadra finché il gateway non la sente trasmettere sul canale della squadra.
+- **Al primo avvio della 1.35.1 si ricontrollano una volta tutte le radio della squadra**, con la regola del primo avvio della 1.35.0: restano quelle che la radio del gateway ha sentito presentarsi sul canale della squadra. Le altre escono dall'elenco, dalla mappa TAK, dall'andamento dei ripetitori se si sono presentate su un'altra rete e, dalla copertura, dal quadretto dove si trovavano (non da quelli dove c'è una radio della squadra o il gateway, né da quelli dove il gateway ha sentito qualcuno direttamente). Una radio della squadra uscita per questo rientra appena trasmette sul canale della squadra. Il registro del gateway dice quali radio sono uscite.
+- Una radio che esce dall'elenco del gateway esce anche dagli avvisi del server, senza un ultimo messaggio.
+- Vanno aggiornati il server della rete e i gateway: **prima il server, poi i gateway**. Il server ricontrolla anche le radio dei gateway che converte lui. Il TAK Server non riparte. Le radio uscite spariscono dalla mappa TAK quando scade la loro ultima posizione: al più tardi dopo il tempo di validità impostato (di serie un'ora e mezza).
+
 ## 1.35.0
 
 - **Al TAK Server e alla pagina della rete arriva solo il canale della squadra.** Fino alla 1.34.0 il gateway portava tutti i canali privati della sua radio: un canale di un'altra rete aggiunto dall'app (per esempio SOS-Italia) faceva arrivare le radio di quella rete sulla mappa TAK, con il colore della squadra, nell'elenco delle radio, tra i ripetitori e nella copertura. La mappa della pagina si allargava fin dove stavano, e la copertura della squadra spariva sotto il segno del gateway.
