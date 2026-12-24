@@ -342,7 +342,8 @@ class Sorveglianza:
             if livello is not None and (p.get("cert_livello") is None or livello < p["cert_livello"]):
                 p["cert_livello"] = livello
                 self._accoda(nome, "certificato", "info", ora, scade=scade,
-                             nome_cert=re.sub(r"[^\w.@-]", "", str(cert.get("nome") or ""))[:64])
+                             nome_cert=re.sub(r"[^\w.@-]", "", str(cert.get("nome") or ""))[:64],
+                             stack=_d(self.config()).get("piattaforma") == TAKIT_STACK)
         al = _d(sis.get("alimentazione"))
         ultima = al.get("ultima")
         if (isinstance(ultima, (int, float)) and ora - ultima < self.CORRENTE_FINESTRA_S
@@ -474,7 +475,12 @@ class Sorveglianza:
         if codice == "certificato":
             scade = m.get("scade") or 0
             chi = f" {m['nome_cert']}" if m.get("nome_cert") else ""
-            rinnovo = ("Cosa fare: nella console infra-TAK crea un certificato nuovo per il gateway (TAK Server, "
+            rinnovo = ("Cosa fare: nella console takit del server principale del gateway premi \"Crea il certificato "
+                       "per un programma\" (TAK Server) e scrivi un nome nuovo, perche' con lo stesso nome la console "
+                       "ridà il certificato che scade. Scegli il canale della squadra, \"scrive e legge\". Poi carica il "
+                       "file dalla pagina della rete di quel server: scheda del gateway, \"Gestisci il Raspberry\", "
+                       "\"Certificato del TAK Server\".") if m.get("stack") else (
+                       "Cosa fare: nella console infra-TAK crea un certificato nuovo per il gateway (TAK Server, "
                        "Create Client Certificate, lettura e scrittura BOTH sul canale della squadra, Integration "
                        "package), copialo sul Raspberry e lancia:  sudo bash installa-ponte-meshtastic.sh "
                        "NOMEFILE.zip")

@@ -368,7 +368,19 @@ def test_elenco(server):
     assert s.esegui("aggiungi", "casa", chiave(1))[0] == 0
     assert "tunnel non collegato" in s.esegui("elenco")[1]
     s.porte_occupate.write_text("19443")            # tunnel del Raspberry aperto
-    assert "tunnel collegato" in s.esegui("elenco")[1]
+    uscita = s.esegui("elenco")[1]
+    assert "tunnel collegato" in uscita and "il gateway non risponde dal tunnel" in uscita
+
+
+def test_elenco_dice_come_sta_il_gateway():
+    sys.path.insert(0, os.path.join(RADICE, "server"))
+    import rete_meshtastic as rete
+    d = {"versione": "1.35.2", "nodo": {"collegato": True}, "tak": {"collegato": False},
+         "radio_rete": [{}, {}, {}], "radio": [{"sulla_mappa": True}, {"sulla_mappa": False}, "x"]}
+    assert rete.riassunto_ponte(d) == ("versione 1.35.2, radio collegata, TAK Server NON collegato, "
+                                       "radio della squadra: 3, radio sulla mappa TAK: 1")
+    strano = rete.riassunto_ponte({"versione": "\x1b[31m1\n2", "nodo": [], "tak": None, "radio": 7})
+    assert strano == "versione 31m12, radio NON collegata, TAK Server NON collegato"
 
 
 def rigenera_come_infratak(testo):

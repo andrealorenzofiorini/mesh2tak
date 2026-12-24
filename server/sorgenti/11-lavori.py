@@ -258,7 +258,25 @@ def cmd_elenco(a) -> int:
         collegato = p["porta"] in ascolto
         stato = f"{V}tunnel collegato{N}" if collegato else f"{G}tunnel non collegato{N}"
         print(f"  {n:<20} {imp.url(n):<45} porta {p['porta']}  {stato}")
+        if collegato:
+            info("    " + riassunto_ponte(stato_del_ponte(p["porta"])))
     return 0
+
+
+def riassunto_ponte(d: Optional[dict]) -> str:
+    """(dalla 1.35.2) Una riga su come sta il gateway, da quello che dice di se'. Il testo arriva dal Raspberry: solo
+    caratteri che si possono stampare."""
+    if d is None:
+        return "il gateway non risponde dal tunnel"
+    nodo, tak = [x if isinstance(x, dict) else {} for x in (d.get("nodo"), d.get("tak"))]
+    versione = re.sub(r"[^0-9A-Za-z.-]", "", str(d.get("versione") or ""))[:20] or "sconosciuta"
+    detto = [f"versione {versione}", "radio " + ("collegata" if nodo.get("collegato") is True else "NON collegata"),
+             "TAK Server " + ("collegato" if tak.get("collegato") is True else "NON collegato")]
+    for chiave, nome in (("radio_rete", "della squadra"), ("radio", "sulla mappa TAK")):
+        if isinstance(d.get(chiave), list):
+            n = sum(1 for r in d[chiave] if chiave == "radio_rete" or isinstance(r, dict) and r.get("sulla_mappa") is True)
+            detto.append(f"radio {nome}: {n}")
+    return ", ".join(detto)
 
 
 def cmd_rimuovi(a) -> int:
