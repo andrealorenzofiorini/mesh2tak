@@ -3,6 +3,16 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.35.2
+
+- **Chiuso un passaggio da cui una radio estranea poteva arrivare sul TAK Server.** Un messaggio diretto cifrato con la chiave pubblica del gateway arriva segnato con il canale 0, che di solito è quello della squadra: chi conosceva quella chiave poteva mandare al gateway una posizione, una chat o un oggetto TAK. Ora questi messaggi contano solo se la radio è già stata sentita sul canale della squadra. Trovato rileggendo il programma, non da un caso reale.
+- **Un ripetitore spento non risulta più acceso per colpa di una radio di un'altra rete.** Un pacchetto ripetuto porta solo l'ultimo byte del numero di chi l'ha ripetuto. Se una radio estranea vicina al gateway finisce con lo stesso byte, il gateway non attribuisce più il pacchetto al ripetitore della squadra, né per l'avviso «non si sente più» né per la copertura.
+- **La connessione al TAK Server caduta senza preavviso si riconosce entro circa 2 minuti.** Se internet spariva mentre il gateway aveva dati spediti e non confermati, il gateway poteva restare «collegato» per molti minuti.
+- Se l'orologio del Raspberry torna indietro, il gateway non perde più il tempo di trasmissione accumulato.
+- Nello stack takit l'avviso sul certificato del gateway in scadenza indica la console takit invece di quella di infra-TAK, e ricorda di usare un nome nuovo: con lo stesso nome la console ridà il certificato che scade.
+- «Mostra i gateway e i loro tunnel» (comando `elenco`) dice anche la versione di ogni gateway, se è collegato alla radio e al TAK Server e quante radio vede.
+- Vanno aggiornati il server della rete e i gateway: **prima il server, poi i gateway**. Il TAK Server non riparte.
+
 ## 1.35.1
 
 - **Corretto un errore della 1.35.0: una radio di un'altra rete poteva restare tra quelle della squadra.** All'aggiornamento la 1.35.0 decideva dal database della radio del gateway quali radio già ricordate erano della squadra. Di una radio di cui la radio del gateway non ha ancora ricevuto il nome, la libreria Meshtastic dà un nome provvisorio («Meshtastic 7e60») e il canale 0, che di solito è quello della squadra: la 1.35.0 la prendeva per una radio sentita lì. Così una radio di un'altra rete senza nome restava sulla mappa TAK, nell'elenco e tra i ripetitori anche dopo che il suo nome era arrivato sul canale dell'altra rete, e il server mandava su di lei gli avvisi «non si sente più» e «si sente di nuovo».

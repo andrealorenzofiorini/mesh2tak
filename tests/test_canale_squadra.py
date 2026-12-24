@@ -408,3 +408,76 @@ def test_la_descrizione_del_gateway_dice_la_regola():
     assert d["modo_canali"] == "squadra" and d["canali_ok"] == [0]
     assert channel_pb2.Channel.Role.Name(nodo_del_gateway().localNode.channels[2].role) == "SECONDARY"
     assert oggi(p) > 20261215
+
+
+# ---- 1.35.2: messaggi diretti cifrati e radio estranee che ripetono ----
+
+def pacchetto_tak_v1(da, **altro):
+    """Una posizione TAK (porta 72) mandata dall'app di chi ha la radio 'da'."""
+    from meshtastic.protobuf import atak_pb2, mesh_pb2
+    t = atak_pb2.TAKPacket()
+    t.contact.callsign = t.contact.device_callsign = "ESTRANEO"
+    t.pli.latitude_i, t.pli.longitude_i = int(LONTANO[0] * 1e7), int(LONTANO[1] * 1e7)
+    mp = mesh_pb2.MeshPacket(channel=0)
+    setattr(mp, "from", da)
+    mp.decoded.portnum, mp.decoded.payload = m.PORTA_ATAK_V1, t.SerializeToString()
+    return dict({"from": da, "to": MIO, "channel": 0, "rxTime": int(time.time()), "decoded": {}, "raw": mp}, **altro)
+
+
+@pytest.mark.parametrize("fatto", [pacchetto_tak_v1, lambda da, **a: dict(posizione(da, *LONTANO, canale=0), **a)])
+def test_messaggio_diretto_cifrato_solo_dalla_squadra(fatto):
+    p = crea()
+    p.tak.posizioni.clear()
+    p._gestisci(fatto(ROUTER_ALTRO, pkiEncrypted=True))
+    assert p.tak.posizioni == [] and ROUTER_ALTRO not in p.stato and p.contatori["scartate_canale"] == 1
+    # una radio gia' sentita sul canale della squadra puo' scrivere anche al gateway direttamente
+    p._gestisci(con_dati(T, m.PORTA_NODEINFO, utente("Radio della squadra 1", "SQ01"), canale=0))
+    p._gestisci(fatto(T, pkiEncrypted=True))
+    assert len(p.tak.posizioni) == 1 and T in p.stato
+
+
+def con_ripetitore(nodi=None):
+    p = crea(nodi=nodi)
+    p._gestisci(con_dati(VECCHIA, m.PORTA_NODEINFO, utente("Ripetitore della squadra", "RIP1", ruolo="ROUTER"), canale=0))
+    return p
+
+
+def ripetuto(p):
+    r = con_segnale(posizione(T, 45.2215, 9.4725, canale=0), salti=1)
+    r["relayNode"] = VECCHIA & 0xFF
+    p._gestisci(r)
+    return p.viste[VECCHIA].ripetuti
+
+
+def test_una_radio_estranea_vicina_non_fa_sembrare_acceso_il_ripetitore():
+    stesso_byte = 0x6F7A8B00 | (VECCHIA & 0xFF)
+    assert ripetuto(con_ripetitore()) == 1
+    # dal database del nodo: conta solo se vicina e sentita da poco
+    ora = int(time.time())
+    assert ripetuto(con_ripetitore({stesso_byte: {"hopsAway": 0, "lastHeard": ora - 60}})) == 0
+    assert ripetuto(con_ripetitore({stesso_byte: {"hopsAway": 3, "lastHeard": ora - 60}})) == 1
+    assert ripetuto(con_ripetitore({stesso_byte: {"hopsAway": 0, "lastHeard": ora - 9 * 86400}})) == 1
+    # sentita adesso, con un pacchetto che il nodo non sa decifrare
+    p = con_ripetitore()
+    cifrato = con_dati(stesso_byte, 1, canale=0x5A)
+    del cifrato["decoded"]
+    p._gestisci(cifrato)
+    assert ripetuto(p) == 0
+
+
+def test_orologio_indietro_non_toglie_tempo_radio():
+    p = crea()
+    ora = time.time()
+    p._ricarica(ora)
+    prima = p._credito_radio
+    p._ricarica(ora - 3600)
+    assert p._credito_radio == prima
+
+
+def test_connessione_caduta_riconosciuta_in_due_minuti():
+    import socket
+    if not hasattr(socket, "TCP_USER_TIMEOUT"):
+        pytest.skip("solo Linux")
+    with socket.socket() as s:
+        m._keepalive(s)
+        assert s.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 120_000

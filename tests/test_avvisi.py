@@ -594,6 +594,15 @@ def test_certificato_dei_convertitori_un_avviso_per_tutto_il_server(tmp_path):
     assert len(r.posta.mandate) == 3
 
 
+def test_certificato_del_gateway_nello_stack(tmp_path):
+    """1.35.2: nello stack takit la console infra-TAK non c'e', e con lo stesso nome si riavrebbe lo stesso certificato."""
+    r = Rete(tmp_path, casa=stato(T0, scade=T0 + 3 * GIORNO))
+    r.cfg["piattaforma"] = rete.TAKIT_STACK
+    r.minuti(2)
+    testo = r.posta.mandate[0][1]
+    assert "console takit" in testo and "nome nuovo" in testo and "infra-TAK" not in testo
+
+
 def test_certificato_dei_convertitori_nello_stack_e_quando_non_serve_piu(tmp_path):
     r = Rete(tmp_path, casa=nel_server(T0))
     r.cfg["piattaforma"] = rete.TAKIT_STACK

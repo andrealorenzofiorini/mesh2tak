@@ -6,6 +6,7 @@ class Ponte:
     SPAZIO_TRA_INVII_S = 3.0          # tra due trasmissioni del ponte, per lasciar ripetere la rete
     TAK_RECENTE_S = 600.0             # una radio che ha mandato una posizione TAK da meno di cosi': vale quella
     RISERVA_RADIO_S = 600.0           # il credito di tempo radio si accumula al massimo per 10 minuti
+    VICINO_S = 86400.0                # una radio estranea sentita direttamente da meno puo' essere chi ha ripetuto
     MAX_VISTE = 300                   # radio ricordate per l'elenco della pagina della rete
 
     def __init__(self, cfg: Config, tak: ClienteTAK, sdk: Optional[LibreriaTak]):
@@ -18,6 +19,7 @@ class Ponte:
         self.canali_ok: Set[int] = set()
         self.stato: Dict[int, StatoNodo] = {}
         self.viste: Dict[int, RadioVista] = {}       # radio della squadra sentite (per la pagina della rete)
+        self._vicini_estranei: Dict[int, Tuple[int, float]] = {}   # ultimo byte: (radio, quando), vedi _ripetuto_da
         self.canale_locale: dict = {}               # canale radio misurato dal nodo del ponte
         self.persa = threading.Event()
         self.contatori: Counter = Counter()
@@ -470,7 +472,10 @@ class Ponte:
     def _gestisci(self, p: dict) -> None:
         num = p.get("from")
         grezzo = p.get("raw")
-        if not num or num == BROADCAST or grezzo is None or "decoded" not in p:
+        if not num or num == BROADCAST or grezzo is None:
+            return
+        self._segna_vicino(p, num)
+        if "decoded" not in p:
             return
         porta = grezzo.decoded.portnum
         canale = int(p.get("channel", 0) or 0)
@@ -486,7 +491,12 @@ class Ponte:
             self._vista(p, num, canale, rx, porta)
             ripetitore = self._ripetuto_da(p, num, rx)
         fonte = None
-        if porta == PORTA_POSITION:
+        if (p.get("pkiEncrypted") and num != self.mio_num and num not in self.squadra
+                and porta in (PORTA_POSITION, PORTA_ATAK_V1, PORTA_ATAK_V2)):
+            # messaggio diretto cifrato per il nodo: arriva con il canale 0, che di solito e' quello della squadra,
+            # ma lo puo' mandare chiunque conosca la chiave pubblica del nodo (dalla 1.35.2 non va sul TAK Server)
+            self._scarta(num, "canale", "messaggio diretto cifrato di una radio mai sentita sul canale della squadra")
+        elif porta == PORTA_POSITION:
             pos = p["decoded"].get("position") or {}
             if pos.get("latitudeI") or pos.get("longitudeI") or not p["decoded"].get("wantResponse"):
                 fonte = self._posizione(num, pos, canale, rx)  # una richiesta di posizione vuota non e' una posizione
@@ -498,17 +508,39 @@ class Ponte:
             self._annota_copertura(p, fonte, rx, ripetitore)
         self._attivita(num, rx, porta)
 
+    def _segna_vicino(self, p: dict, num: int) -> None:
+        """Le radio fuori dalla squadra sentite direttamente (anche con pacchetti che il nodo non sa decifrare)."""
+        inizio, resto = p.get("hopStart"), p.get("hopLimit", 0)
+        if isinstance(inizio, int) and 0 < inizio <= 7 and inizio == resto and not p.get("viaMqtt") \
+                and num != self.mio_num and num not in self.squadra:
+            self._vicini_estranei[num & 0xFF] = (num, time.time())
+
+    def _vicino_estraneo(self, byte: int) -> bool:
+        """Una radio fuori dalla squadra che il gateway sente direttamente finisce con quel byte?"""
+        limite = time.time() - self.VICINO_S
+        num, quando = self._vicini_estranei.get(byte, (0, 0.0))
+        if quando > limite and num not in self.squadra:
+            return True
+        try:
+            nodi = list((self.iface.nodesByNum or {}).items())
+        except Exception:  # noqa: nodo scollegato, o database che cambia proprio adesso
+            return False
+        return any(n & 0xFF == byte and n != self.mio_num and n not in self.squadra and info.get("hopsAway") == 0
+                   and (info.get("lastHeard") or 0) > limite for n, info in nodi)
+
     def _ripetuto_da(self, p: dict, num: int, rx: float) -> Optional[int]:
         """Dalla 1.15.0: quale radio della squadra ha ripetuto il pacchetto arrivato al ponte. Il pacchetto porta
         solo l'ultimo byte del numero di chi l'ha ritrasmesso per ultimo (firmware 2.6 e successivi): vale se una
-        sola radio della squadra finisce con quel byte. E' anche il segno che un ripetitore e' acceso."""
+        sola radio della squadra finisce con quel byte e (dalla 1.35.2) nessuna radio estranea vicina al gateway:
+        i pacchetti della squadra li ripetono anche le radio delle altre reti. E' anche il segno che un ripetitore e'
+        acceso."""
         inizio, resto, byte = p.get("hopStart"), p.get("hopLimit", 0), p.get("relayNode")
         if (p.get("viaMqtt") or not isinstance(byte, int) or not 0 < byte <= 0xFF or not isinstance(inizio, int)
                 or not isinstance(resto, int) or not 0 <= resto < inizio <= 7):
             return None
         with self._lock:
             chi = [v for v in self.viste.values() if v.num & 0xFF == byte and v.num not in (num, self.mio_num)]
-            if len(chi) != 1:
+            if len(chi) != 1 or self._vicino_estraneo(byte):
                 return None
             v = chi[0]
             v.ripetuti += 1
@@ -944,7 +976,7 @@ class Ponte:
 
     def _ricarica(self, ora: float) -> None:
         quota = self.cfg.tempo_radio_percento / 100.0
-        self._credito_radio = min(self._credito_radio + (ora - self._ultima_ricarica) * quota,
+        self._credito_radio = min(self._credito_radio + max(0.0, ora - self._ultima_ricarica) * quota,
                                   self.RISERVA_RADIO_S * quota)
         self._ultima_ricarica = ora
 

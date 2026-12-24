@@ -18,8 +18,12 @@ def contesto_tls(cfg: Config) -> ssl.SSLContext:
 
 
 def _keepalive(s: socket.socket) -> None:
+    """Una connessione caduta senza saluti (router spento, rete cambiata) si chiude entro 2 minuti. I controlli di
+    keepalive partono solo a connessione ferma: con dati spediti e mai confermati decide TCP_USER_TIMEOUT (dalla
+    1.35.2, in millisecondi), altrimenti il sistema riprova per un quarto d'ora e il gateway risulta collegato."""
     s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-    for nome, valore in (("TCP_KEEPIDLE", 60), ("TCP_KEEPINTVL", 20), ("TCP_KEEPCNT", 3)):
+    for nome, valore in (("TCP_KEEPIDLE", 60), ("TCP_KEEPINTVL", 20), ("TCP_KEEPCNT", 3),
+                         ("TCP_USER_TIMEOUT", 120_000)):
         if hasattr(socket, nome):
             try:
                 s.setsockopt(socket.IPPROTO_TCP, getattr(socket, nome), valore)
