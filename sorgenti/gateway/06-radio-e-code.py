@@ -185,7 +185,9 @@ RE_TIPO_ICONA = re.compile(r"^a-f-[A-Z](-[A-Za-z]{1,3}){0,5}$")
 
 class IconeMappa:
     """Le icone sulla mappa scelte dalla pagina della rete per le radio e per i ponti (dalla 1.11.0). Le manda
-    il server dal tunnel quando cambiano; restano su file per i riavvii del ponte."""
+    il server dal tunnel quando cambiano; restano su file per i riavvii del ponte.
+    Dalla 1.36.0 portano il momento dell'ultima scelta: con due server che hanno la pagina della rete valgono quelle
+    scelte per ultime. Prima ognuno rimetteva le sue ogni minuto, e l'icona sulla mappa cambiava di continuo."""
 
     MASSIMO = 500
 
@@ -194,14 +196,22 @@ class IconeMappa:
         self._lock = threading.Lock()
         self.mappa: Dict[str, Tuple[str, str]] = {}      # "!7c3a91e2" -> (tipo CoT, figura dell'insieme di icone)
         self.versione = ""
+        self.quando = 0                                  # ultima scelta sulla pagina (0: non si sa)
         if percorso:
             try:
                 with open(percorso, encoding="utf-8") as f:
-                    self.versione, self.mappa = self.valida(json.load(f))
+                    d = json.load(f)
+                    self.versione, self.mappa = self.valida(d)
+                    self.quando = self._quando(d)
             except FileNotFoundError:
                 pass
             except (OSError, ValueError) as e:
                 log.warning("Icone sulla mappa: %s non valido (%s), uso quelle predefinite", percorso, e)
+
+    @staticmethod
+    def _quando(d: dict) -> int:
+        q = d.get("quando")
+        return q if type(q) is int and 0 < q < 1 << 40 else 0
 
     @classmethod
     def valida(cls, d) -> Tuple[str, Dict[str, Tuple[str, str]]]:
@@ -224,16 +234,20 @@ class IconeMappa:
             mappa[radio] = (tipo, percorso)
         return versione, mappa
 
-    def imposta(self, corpo: Optional[bytes]) -> Tuple[int, dict, Set[str]]:
-        """(stato HTTP, risposta, radio che cambiano icona)."""
+    def imposta(self, corpo: Optional[bytes], comunque: bool = False) -> Tuple[int, dict, Set[str]]:
+        """(stato HTTP, risposta, radio che cambiano icona). Scelte piu' vecchie di quelle in uso non si prendono: la
+        risposta porta la versione che resta. 'comunque': sul convertitore, che segue sempre il suo gateway."""
         try:
             d = json.loads((corpo or b"").decode("utf-8"))
             versione, mappa = self.valida(d)
         except (ValueError, UnicodeDecodeError) as e:
             return 400, {"errore": f"icone non valide: {e}"}, set()
+        quando = self._quando(d)
         with self._lock:
+            if quando < self.quando and not comunque:
+                return 200, self._stato(), set()
             cambiate = {r for r in set(mappa) | set(self.mappa) if mappa.get(r) != self.mappa.get(r)}
-            self.versione, self.mappa = versione, mappa
+            self.versione, self.mappa, self.quando = versione, mappa, quando
             if self.percorso:
                 try:
                     nuovo = self.percorso + ".nuovo"
@@ -257,12 +271,17 @@ class IconeMappa:
         with self._lock:
             if not self.versione:
                 return None
-            return {"formato": 1, "versione": self.versione,
-                    "icone": {r: {"tipo": t, "percorso": p} for r, (t, p) in self.mappa.items()}}
+            d = {"formato": 1, "versione": self.versione,
+                 "icone": {r: {"tipo": t, "percorso": p} for r, (t, p) in self.mappa.items()}}
+            return dict(d, quando=self.quando) if self.quando else d
+
+    def _stato(self) -> dict:
+        d = {"versione": self.versione, "numero": len(self.mappa)}
+        return dict(d, quando=self.quando) if self.quando else d
 
     def stato(self) -> dict:
         with self._lock:
-            return {"versione": self.versione, "numero": len(self.mappa)}
+            return self._stato()
 
 
 # Sotto questo rapporto segnale/rumore (dB) un pacchetto LoRa non si decifra piu': dipende dallo "spreading factor"

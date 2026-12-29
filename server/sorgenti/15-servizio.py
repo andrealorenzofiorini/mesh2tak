@@ -19,6 +19,7 @@ class Servizio:
         self.sorveglianza = sorveglianza
         self.rilasci = rilasci
         self.icone_ponti: Dict[str, str] = {}    # versione delle icone che ogni ponte usa ("vecchio": prima della 1.11.0)
+        self.icone_altrove: Dict[str, int] = {}  # (1.36.0) momento delle icone che ogni ponte usa, da qualunque server
         self.manda_icone = Sorveglianza.manda_icone
         self.terreno = Terreno()                 # dalla 1.17.0: il rilievo per la copertura prevista
         self.luoghi = Luoghi()                   # dalla 1.18.0: cime e sostegni per i siti dei ripetitori
@@ -226,6 +227,13 @@ class Servizio:
         return {k: v for k, v in scelte.items()
                 if RE_ID_RADIO.match(str(k)) and isinstance(v, dict) and v.get("icona") in ICONE_PER_CHIAVE}
 
+    def icone_quando(self) -> int:
+        """(1.36.0) Quando qualcuno ha scelto un'icona su questa pagina l'ultima volta (0: mai). Un gateway collegato a
+        piu' server con la pagina tiene le icone scelte per ultime."""
+        d = self._leggi_json(P(ICONE_SCELTE)) or {}
+        momenti = [d.get("quando")] + [v.get("quando") for v in self.scelte_icone().values()]
+        return max([int(q) for q in momenti if type(q) in (int, float) and 0 < q < 1 << 40], default=0)
+
     @staticmethod
     def icone_per_i_ponti(scelte: Dict[str, dict]) -> Tuple[str, Dict[str, dict]]:
         """(versione, quello che riceve ogni ponte): per ogni radio la figura e il tipo, nient'altro."""
@@ -242,13 +250,15 @@ class Servizio:
             return 400, {"errore": "icona sconosciuta: ricarica la pagina"}
         with self.lock:
             scelte = self.scelte_icone()
+            # sempre dopo l'ultima scelta nota, anche se gli orologi dei server non vanno d'accordo
+            quando = max([int(time.time()), self.icone_quando() + 1] + [q + 1 for q in self.icone_altrove.values()])
             if icona:
                 if radio not in scelte and len(scelte) >= ICONE_MAX:
                     return 409, {"errore": f"al massimo {ICONE_MAX} radio con un'icona scelta"}
                 scelte[radio] = {"icona": icona, "da": utente, "quando": int(time.time())}
             else:
                 scelte.pop(radio, None)
-            self._scrivi_json(P(ICONE_SCELTE), {"formato": 1, "scelte": scelte})
+            self._scrivi_json(P(ICONE_SCELTE), {"formato": 1, "quando": quando, "scelte": scelte})
         print(f"icona di {radio}: {icona or 'predefinita'} (da {utente})", flush=True)
         return 200, {"esito": "fatto", "versione": self.icone_per_i_ponti(scelte)[0],
                      "messaggio": "Icona salvata." if icona else "Tornata l'icona predefinita."}
@@ -277,7 +287,8 @@ class Servizio:
 
     def allinea_icone(self, nome: str, porta: int, st: Optional[dict]) -> None:
         """Dopo ogni lettura dello stato di un ponte (una al minuto): se usa icone diverse da quelle scelte,
-        gliele manda dal suo tunnel. Un ponte spento le riceve quando torna."""
+        gliele manda dal suo tunnel. Un ponte spento le riceve quando torna. Se il ponte ne usa di scelte dopo, sulla
+        pagina di un altro server, restano quelle."""
         if st is None:
             return
         ic = st.get("icone")
@@ -286,10 +297,19 @@ class Servizio:
             return
         with self.lock:
             versione, mappa = self.icone_per_i_ponti(self.scelte_icone())
+            quando = self.icone_quando()
+            q = ic.get("quando")
+            self.icone_altrove[nome] = sue = q if type(q) is int and 0 < q < 1 << 40 else 0
         if ic.get("versione") == versione:
             self.icone_ponti[nome] = versione
             return
-        corpo = json.dumps({"formato": 1, "versione": versione, "icone": mappa}, separators=(",", ":"))
+        if sue > quando:
+            self.icone_ponti[nome] = "altrove"
+            return
+        dati = {"formato": 1, "versione": versione, "icone": mappa}
+        if quando:
+            dati["quando"] = quando
+        corpo = json.dumps(dati, separators=(",", ":"))
         risposta = self.manda_icone(porta, corpo.encode("utf-8"))
         if isinstance(risposta, dict) and risposta.get("versione") == versione:
             self.icone_ponti[nome] = versione
@@ -305,7 +325,7 @@ class Servizio:
         stato_ponti = {}
         for n in ponti:
             v = self.icone_ponti.get(n)
-            stato_ponti[n] = "aggiornato" if v == versione else ("vecchio" if v == "vecchio" else "attesa")
+            stato_ponti[n] = "aggiornato" if v == versione else (v if v in ("vecchio", "altrove") else "attesa")
         return {"versione": versione, "scelte": scelte, "ponti": stato_ponti}
 
     # ---- Gestisci il Raspberry (dalla 1.13.0): il comando va nella registrazione del ponte, lo fa il Raspberry ----

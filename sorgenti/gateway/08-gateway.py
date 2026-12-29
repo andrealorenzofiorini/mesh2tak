@@ -1289,10 +1289,10 @@ class Ponte:
             geosrc=f.geosrc, altsrc=f.altsrc, note=" · ".join(parti), segno=segno, icona=icona)
         return nome, xml
 
-    def imposta_icone(self, corpo: Optional[bytes]) -> Tuple[int, dict]:
+    def imposta_icone(self, corpo: Optional[bytes], comunque: bool = False) -> Tuple[int, dict]:
         """Icone arrivate dalla pagina della rete: le radio che cambiano icona si rimandano al prossimo giro di
         manutenzione (pochi secondi), senza aspettare i 2 minuti della ripetizione."""
-        stato, risposta, cambiate = self.icone.imposta(corpo)
+        stato, risposta, cambiate = self.icone.imposta(corpo, comunque)
         if stato == 200:
             for porta in [self.pacchetti] + list(self.per_altri):
                 if porta is not None:

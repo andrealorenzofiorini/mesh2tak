@@ -761,7 +761,8 @@ def test_6e_icona_scelta_sulla_pagina_arriva_al_ponte(rete):
     st = rete.stato_api()["icone"]
     assert st["scelte"]["!7c3a91e2"]["icona"] == "cinofilo" and st["scelte"]["!7c3a91e2"]["da"] == "andrea"
     stato, corpo, _ = rete.chiedi(f"{RETE}/stato/casa.json")
-    assert json.loads(corpo)["icone"] == {"versione": st["versione"], "numero": 1}
+    assert json.loads(corpo)["icone"] == {"versione": st["versione"], "numero": 1,
+                                          "quando": st["scelte"]["!7c3a91e2"]["quando"]}
     assert json.loads((rete.c / "pi" / "icone.json").read_text())["versione"] == st["versione"], "tenute su file"
     # elenco e figure per la pagina: solo con Authentik
     stato, corpo, _ = rete.chiedi(f"{RETE}/icone-mappa.json")
