@@ -7,24 +7,34 @@ class Copertura:
     Su file ogni quadretto e' [x, y, dirette, somma dei segnali, segnale migliore, potenza migliore, tramite altre
     radio, giorno AAAAMMGG, {ripetitore: volte}]; alla pagina va la media al posto della somma. Dalla 1.15.0 i
     pacchetti arrivati con un salto da un ripetitore fisso contano per quel ripetitore (formato 2; il formato 1,
-    senza i ripetitori, si legge ancora)."""
+    senza i ripetitori, si legge ancora).
+
+    Formato 3 (1.36.0), uguale al 2 ma solo con radio della squadra. Fino alla 1.34.0 contavano anche le radio delle
+    altre reti, e la pulizia della 1.35.0 (togli) toglieva solo il quadretto dell'ultima posizione di ognuna: quelli
+    lasciati lungo la strada restavano, a righe grigie. Di chi siano non si puo' piu' sapere, quindi con
+    solo_squadra un file piu' vecchio perde una volta tutto quello che e' arrivato ripetuto; restano le ricezioni
+    dirette, che sono una misura del gateway. Il file di prima si tiene accanto (copertura.json.prima-1.36.0)."""
 
     ZOOM = 17
     MASSIMO = 20000                 # quadretti tenuti (qualche centinaio di kB): oltre, escono i piu' vecchi
     SALVA_OGNI_S = 600.0            # su file al massimo ogni 10 minuti: la microSD non va consumata
     ERRORE_MASSIMO_M = 100.0        # una posizione piu' approssimata finirebbe nel quadretto sbagliato
 
-    def __init__(self, percorso: Optional[str] = None):
+    def __init__(self, percorso: Optional[str] = None, solo_squadra: bool = False):
         self.percorso = percorso
         self._lock = threading.Lock()
         self.celle: Dict[Tuple[int, int], list] = {}
+        self.solo_squadra = solo_squadra        # nel file entrano solo radio della squadra (formato 3)
         self.dal: Optional[int] = None          # da quando raccoglie (dall'ultimo azzeramento)
         self._da_salvare = False
         self._salvata = time.monotonic()
         if percorso:
             try:
                 with open(percorso, encoding="utf-8") as f:
-                    self._carica(json.load(f))
+                    d = json.load(f)
+                self._carica(d)
+                if solo_squadra and d["formato"] < 3:
+                    self._togli_ripetute()
             except FileNotFoundError:
                 pass
             except (OSError, ValueError) as e:
@@ -39,7 +49,7 @@ class Copertura:
         return min(n - 1, max(0, x)), min(n - 1, max(0, y))
 
     def _carica(self, d) -> None:
-        if not isinstance(d, dict) or d.get("formato") not in (1, 2) or d.get("zoom") != self.ZOOM:
+        if not isinstance(d, dict) or d.get("formato") not in (1, 2, 3) or d.get("zoom") != self.ZOOM:
             raise ValueError("formato sconosciuto")
         n = 1 << self.ZOOM
 
@@ -65,6 +75,29 @@ class Copertura:
             self.celle[(c[0], c[1])] = [c[2], float(c[3] or 0.0), c[4], c[5], c[6], c[7], ripetitori]
         dal = d.get("dal")
         self.dal = dal if intero(dal, 0, 4102444800) else None
+
+    def _togli_ripetute(self) -> None:
+        """(1.36.0) Una volta sola, vedi sopra: via tutto quello che e' arrivato ripetuto da altre radio."""
+        prima = len(self.celle)
+        tocca = any(c[4] or c[6] for c in self.celle.values())
+        if tocca:
+            copia = self.percorso + ".prima-1.36.0"
+            try:
+                with open(self.percorso, "rb") as da, \
+                        open(os.open(copia, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as a:
+                    a.write(da.read())
+            except OSError as e:
+                log.warning("Mappa della copertura: non riesco a tenere una copia (%s): la pulizia si rifa' al "
+                            "prossimo avvio", e)
+                self.solo_squadra = False       # il file resta nel formato di prima
+                return
+            for c in self.celle.values():
+                c[4], c[6] = 0, {}
+            self.celle = {k: c for k, c in self.celle.items() if c[0]}
+            log.info("Mappa della copertura: tolti %d quadretti arrivati solo tramite altre radio, forse di altre reti; "
+                     "ne restano %d. Quelli di prima sono in %s", prima - len(self.celle), len(self.celle), copia)
+        self._da_salvare = True
+        self.salva(subito=True)
 
     def annota(self, lat: float, lon: float, salti: int, snr: Optional[float], rssi: Optional[int],
                giorno: int, via: Optional[int] = None) -> None:
@@ -114,7 +147,7 @@ class Copertura:
         with self._lock:
             if not self._da_salvare or (not subito and time.monotonic() - self._salvata < self.SALVA_OGNI_S):
                 return
-            dati = {"formato": 2, "zoom": self.ZOOM, "dal": self.dal,
+            dati = {"formato": 3 if self.solo_squadra else 2, "zoom": self.ZOOM, "dal": self.dal,
                     "celle": [[x, y, c[0], round(c[1], 2), c[2], c[3], c[4], c[5],
                                {f"!{r:08x}": volte for r, volte in c[6].items()}] for (x, y), c in self.celle.items()]}
             self._da_salvare = False

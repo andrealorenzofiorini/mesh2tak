@@ -165,7 +165,7 @@ def test_le_icone_arrivano_ai_ponti(radice):
     assert len(mandate) == 1 and mandate[0][0] == 40001
     corpo = mandate[0][1]
     assert corpo == {"formato": 1, "versione": versione,
-                     "icone": {"!7c3a91e2": {"percorso": CANE, "tipo": "a-f-G-U-C-I"}}}
+                     "quando": s.icone_quando(), "icone": {"!7c3a91e2": {"percorso": CANE, "tipo": "a-f-G-U-C-I"}}}
     assert "andrea" not in json.dumps(corpo), "ai gateway solo figure e tipi, non chi le ha scelte"
     assert s.vista_icone(["casa", "velate"])["ponti"] == {"casa": "aggiornato", "velate": "attesa"}
     # gia' uguali: non si rimandano
@@ -336,3 +336,56 @@ def test_lo_stato_del_ponte_dice_che_icone_usa(ponte):
     g = type("G", (), {"stato_pausa": lambda self: {"attiva": False}, "nodo_pagina": "", "radio": None})()
     s = m.stato_per_la_rete(p.cfg, p, tak, g, None, time.time())
     assert s["icone"] == {"versione": "0123456789abcdef", "numero": 1}
+
+
+# ---- un gateway con due server (1.36.0) ----
+
+def test_due_server_non_si_sovrascrivono_le_icone(ponte, tmp_path, monkeypatch):
+    """Ognuno dei due rimetteva le sue ogni minuto: valgono quelle scelte per ultime."""
+    p = ponte()
+    p.icone = m.IconeMappa(str(tmp_path / "icone.json"))
+    mandate = []
+
+    def server(nome):
+        s = rete.Servizio()
+        file = str(tmp_path / f"scelte-{nome}.json")
+        s.manda_icone = lambda porta, corpo: (mandate.append(nome), p.imposta_icone(corpo)[1])[1]
+        return s, file
+
+    def con(chi, fai):
+        monkeypatch.setattr(rete, "ICONE_SCELTE", chi[1])
+        monkeypatch.setattr(rete, "P", lambda x: x)
+        return fai(chi[0])
+
+    def giro(chi):
+        con(chi, lambda s: s.allinea_icone("casa", 1, {"formato": 1, "icone": p.icone.stato()}))
+        return con(chi, lambda s: s.vista_icone(["casa"])["ponti"]["casa"])
+    a, b = server("a"), server("b")
+    assert con(a, lambda s: s.azione("/api/icona", {"radio": "!2222bbbb", "icona": "cinofilo"}, "x"))[0] == 200
+    for _ in range(3):
+        giro(b), giro(a)
+    assert p.icone.di("!2222bbbb") == ("a-f-G-U-C-I", CANE)
+    assert (giro(a), giro(b)) == ("aggiornato", "altrove")
+    assert mandate == ["b", "a"], "la prima volta, poi nessuno rimanda piu' niente"
+    # un server non ancora aggiornato non dice quando: non toglie quelle in uso
+    assert p.imposta_icone(corpo_icone({}))[1]["versione"] == p.icone.versione and p.icone.di("!2222bbbb")
+    # dopo un riavvio del gateway vale lo stesso
+    p.icone = m.IconeMappa(str(tmp_path / "icone.json"))
+    assert giro(b) == "altrove" and p.icone.di("!2222bbbb")
+    # si sceglie sull'altro server, anche con l'orologio indietro: valgono le sue
+    monkeypatch.setattr(rete.time, "time", lambda: 1_000_000_000.0)
+    con(b, lambda s: s.azione("/api/icona", {"radio": "!2222bbbb", "icona": "sci"}, "x"))
+    assert (giro(b), giro(a)) == ("aggiornato", "altrove")
+    assert p.icone.di("!2222bbbb")[1] == rete.ICONE_PER_CHIAVE["sci"]["percorso"]
+    # tornare alla predefinita e' una scelta come le altre
+    con(a, lambda s: s.azione("/api/icona", {"radio": "!2222bbbb", "icona": ""}, "x"))
+    assert (giro(a), giro(b)) == ("aggiornato", "altrove") and p.icone.di("!2222bbbb") is None
+
+
+def test_il_convertitore_segue_sempre_il_suo_gateway(ponte):
+    """Un gateway reinstallato riparte da scelte piu' vecchie: il convertitore del server le prende lo stesso."""
+    p = ponte()
+    p.imposta_icone(json.dumps(dict(json.loads(corpo_icone({})), quando=2000)).encode())
+    nuove = json.loads(corpo_icone({"!2222bbbb": {"percorso": CANE, "tipo": "a-f-G-U-C-I"}}, versione="fedcba9876543210"))
+    m.applica_dal_gateway(p.cfg, p, {"impostazioni": {}, "icone": nuove})
+    assert p.icone.di("!2222bbbb") and p.icone.documento() == nuove

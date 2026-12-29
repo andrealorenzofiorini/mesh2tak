@@ -761,7 +761,8 @@ def test_6e_icona_scelta_sulla_pagina_arriva_al_ponte(rete):
     st = rete.stato_api()["icone"]
     assert st["scelte"]["!7c3a91e2"]["icona"] == "cinofilo" and st["scelte"]["!7c3a91e2"]["da"] == "andrea"
     stato, corpo, _ = rete.chiedi(f"{RETE}/stato/casa.json")
-    assert json.loads(corpo)["icone"] == {"versione": st["versione"], "numero": 1}
+    assert json.loads(corpo)["icone"] == {"versione": st["versione"], "numero": 1,
+                                          "quando": st["scelte"]["!7c3a91e2"]["quando"]}
     assert json.loads((rete.c / "pi" / "icone.json").read_text())["versione"] == st["versione"], "tenute su file"
     # elenco e figure per la pagina: solo con Authentik
     stato, corpo, _ = rete.chiedi(f"{RETE}/icone-mappa.json")
@@ -1046,13 +1047,13 @@ def test_6j_la_copertura_nel_browser(rete):
     assert r["storico"][1][1][0].startswith("Batteria ultimo 71%, minimo 71%, massimo 73%"), r["storico"]
     assert r["storico"][1][1][2] == "Sentito dal gateway in 2 mezz'ore su 3 (67%)", r["storico"]
     assert r["riassunto"] == ("6 quadretti: buono 1, discreto 1, debole 1, al limite 1, tramite ripetitore 1, "
-                              "tramite altre radio 1."), r["riassunto"]
-    assert r["legenda"] == ["Buono", "Discreto", "Debole", "Al limite", "Tramite un ripetitore", "Tramite altre radio",
+                              "ripetuta da altre radio 1."), r["riassunto"]
+    assert r["legenda"] == ["Buono", "Discreto", "Debole", "Al limite", "Tramite un ripetitore", "Ripetuta da altre radio",
                             "Gateway", "Ripetitore"]
     assert r["rete"][0].startswith("Gateway casa ") and re.match(r"Ripetitore Velate attivo \d+ min fa", r["rete"][1]), r["rete"]
     assert "batteria non inviata" in r["rete"][1] and r["rete"][2].startswith("Radio della squadra"), r["rete"]
     assert r["coperturaGateway"] == ("6 quadretti: buono 1, discreto 1, debole 1, al limite 1, tramite ripetitore 1, "
-                                     "tramite altre radio 1"), r["coperturaGateway"]
+                                     "ripetuta da altre radio 1"), r["coperturaGateway"]
     assert "ThinkNode M6, ruolo ripetitore, !3333cccc" in r["ripetitore"] and "Acceso" in r["ripetitore"], r["ripetitore"]
     assert "non la manda" in r["ripetitore"] and "Device Metrics" in r["ripetitore"], r["ripetitore"]
     assert "1 quadretto raggiunto tramite questo ripetitore" in r["ripetitore"], r["ripetitore"]
@@ -1063,8 +1064,8 @@ def test_6j_la_copertura_nel_browser(rete):
     assert r["sfondoCaricato"] > 0 and "OpenTopoMap" in r["crediti"] and "OpenStreetMap" in r["crediti"]
     assert r["buono"].startswith("Buono: i messaggi arrivano sicuri"), r["buono"]
     assert "Gateway casa: buono, segnale medio 6 dB (migliore 6 dB), sentita diretta 3 volte." in r["buono"]
-    assert r["ripetuta"].startswith("Tramite altre radio: il gateway non la sentiva diretta"), r["ripetuta"]
-    assert "Gateway casa: tramite altre radio 1 volta." in r["ripetuta"]
+    assert r["ripetuta"].startswith("Ripetuta da altre radio: lì c'era una radio della squadra"), r["ripetuta"]
+    assert "Gateway casa: ripetuta da altre radio 1 volta." in r["ripetuta"]
     assert r["viaRipetitore"].startswith("Tramite un ripetitore: un ripetitore della rete l'ha portata al gateway")
     assert "Gateway casa: tramite Ripetitore Velate 2 volte." in r["viaRipetitore"], r["viaRipetitore"]
     assert re.match(r"Ripetitore Velate: attivo \d+ min fa", r["segnoRipetitore"]), r["segnoRipetitore"]

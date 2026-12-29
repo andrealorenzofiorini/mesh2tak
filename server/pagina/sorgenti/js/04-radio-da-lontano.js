@@ -391,7 +391,7 @@ function radioDellaRete() {
       let v = tutte.get(r.id);
       if (!v) {
         v = {id: r.id, eta: Infinity, etaMetriche: Infinity, etaRipetuto: Infinity, ripetuti: 0, fisso: false,
-             posizione_fissa: false, ponti: []};
+             posizione_fissa: false, etaPosizione: undefined, scartata: "", ponti: []};
         tutte.set(r.id, v);
       }
       const piuRecente = eta < v.eta;
@@ -410,6 +410,14 @@ function radioDellaRete() {
       if (r.posizione_fissa) v.posizione_fissa = true;
       if (Number.isFinite(r.ripetuti)) v.ripetuti += r.ripetuti;
       if (r.ultimo_ripetuto) v.etaRipetuto = Math.min(v.etaRipetuto, Math.max(0, (d.ora || 0) - r.ultimo_ripetuto));
+      // dalla 1.36.0: l'ultima posizione arrivata. undefined: nessun gateway lo dice; Infinity: mai arrivata
+      if (r.posizione !== undefined) {
+        const ep = r.posizione ? Math.max(0, (d.ora || 0) - r.posizione) : Infinity;
+        if (v.etaPosizione === undefined || ep < v.etaPosizione) {
+          v.etaPosizione = ep;
+          v.scartata = typeof r.posizione_scartata === "string" ? r.posizione_scartata : "";
+        }
+      }
       v.ponti.push({ponte: p.nome, eta, salti: r.salti, snr: r.snr, rssi: r.rssi});
     }
   }

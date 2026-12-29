@@ -344,7 +344,7 @@ def applica_dal_gateway(cfg: Config, ponte: "Ponte", extra) -> None:
     icone = extra.get("icone")
     if isinstance(icone, dict) and getattr(ponte, "icone", None) is not None \
             and icone.get("versione") != ponte.icone.versione:
-        ponte.imposta_icone(json.dumps(icone).encode("utf-8"))
+        ponte.imposta_icone(json.dumps(icone).encode("utf-8"), comunque=True)
 
 
 def _classe_remota():

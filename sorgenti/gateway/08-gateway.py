@@ -63,6 +63,7 @@ class Ponte:
         self._trasmessi = Memoria(120)              # trasmessi da noi da poco
         self._avvisati = Memoria(3600)              # avvisi "troppo grande" gia' mandati
         self._collegati_internet = Memoria(COLLEGATO_INTERNET_S)  # UID di telefoni visti via internet
+        self._motivo = ""                         # perche' la posizione del pacchetto di adesso e' stata scartata
         self._ultimo_tak: Dict[int, float] = {}   # dalla 1.25.0: quando ogni radio ha mandato una posizione TAK
         self.coda_radio = CodaRadio()
         self._dal_server: "queue.Queue[bytes]" = queue.Queue(maxsize=1000)
@@ -491,6 +492,7 @@ class Ponte:
             self._vista(p, num, canale, rx, porta)
             ripetitore = self._ripetuto_da(p, num, rx)
         fonte = None
+        self._motivo = ""
         if (p.get("pkiEncrypted") and num != self.mio_num and num not in self.squadra
                 and porta in (PORTA_POSITION, PORTA_ATAK_V1, PORTA_ATAK_V2)):
             # messaggio diretto cifrato per il nodo: arriva con il canale 0, che di solito e' quello della squadra,
@@ -504,8 +506,10 @@ class Ponte:
             fonte = self._tak_v2(num, bytes(grezzo.decoded.payload), canale, rx)
         elif porta == PORTA_ATAK_V1:
             fonte = self._tak_v1(num, bytes(grezzo.decoded.payload), canale, rx)
-        if fonte is not None and num != self.mio_num:
-            self._annota_copertura(p, fonte, rx, ripetitore)
+        if num != self.mio_num:
+            motivo = self._annota_copertura(p, fonte, rx, ripetitore) if fonte is not None else self._motivo
+            if fonte is not None or motivo:
+                self._segna_posizione(num, rx, motivo)
         self._attivita(num, rx, porta)
 
     def _segna_vicino(self, p: dict, num: int) -> None:
@@ -547,20 +551,35 @@ class Ponte:
             v.ultimo_ripetuto = max(v.ultimo_ripetuto or 0.0, rx)
             return v.num
 
-    def _annota_copertura(self, p: dict, fonte: "Fonte", rx: float, ripetitore: Optional[int] = None) -> None:
+    def _segna_posizione(self, num: int, rx: float, motivo: str) -> None:
+        """(1.36.0) L'ultima posizione di una radio della squadra e perche' non e' nella copertura: prima chi non
+        vedeva il quadretto non poteva sapere se la posizione non era arrivata o se era stata scartata."""
+        with self._lock:
+            v = self.viste.get(num)
+            if v is None or rx < (v.posizione or 0.0):
+                return
+            if motivo and motivo != v.posizione_scartata:
+                log.info("Copertura: la posizione di %s (!%08x) non conta: %s", self._nome(num), num, motivo)
+            v.posizione, v.posizione_scartata = rx, motivo
+
+    def _annota_copertura(self, p: dict, fonte: "Fonte", rx: float, ripetitore: Optional[int] = None) -> str:
         """Mappa della copertura (dalla 1.14.0): dove si trovava la radio e con che segnale il ponte l'ha sentita.
         Il segnale misurato e' quello dell'ultimo trasmettitore: vale per il punto della radio solo se e' arrivata
         diretta. Arrivata con un salto da un ripetitore fisso (dalla 1.15.0), il quadretto conta per quel
-        ripetitore, senza segnale; altrimenti dice soltanto che da li' si arriva alla rete."""
-        if p.get("viaMqtt") or (fonte.ce != NON_NOTO and fonte.ce > Copertura.ERRORE_MASSIMO_M):
-            return
+        ripetitore, senza segnale; altrimenti dice soltanto che da li' si arriva alla rete.
+        Torna il motivo per cui la posizione non conta; vuoto se conta."""
+        if p.get("viaMqtt"):
+            return "arrivata da internet (MQTT), non via radio"
+        if fonte.ce != NON_NOTO and fonte.ce > Copertura.ERRORE_MASSIMO_M:
+            return (f"approssimata di {fonte.ce:.0f} m, piu' del quadretto: sulla radio va attivata la posizione "
+                    "precisa per il canale della squadra")
         inizio, resto = p.get("hopStart"), p.get("hopLimit", 0)
         if not (isinstance(inizio, int) and 0 < inizio <= 7 and isinstance(resto, int) and 0 <= resto <= inizio):
-            return      # firmware che non dice i salti: non si sa se e' arrivata diretta
+            return "la radio non dice quanti passaggi ha fatto il pacchetto (firmware vecchio)"
         salti, snr, rssi, via = inizio - resto, None, None, None
         if salti == 0:
             if not p.get("rxRssi"):
-                return  # nessuna misura del segnale
+                return "il gateway non ha misurato il segnale"
             snr = numero(p.get("rxSnr", 0.0), -40, 40, 2)
             rssi = int(numero(p["rxRssi"], -200, 0, 0) or 0) or None
         elif salti == 1 and ripetitore is not None:
@@ -569,6 +588,7 @@ class Ponte:
                 via = ripetitore if v is not None and v.fisso else None
         quando = datetime.fromtimestamp(rx, self.tz) if self.tz else datetime.fromtimestamp(rx)
         self.copertura.annota(fonte.lat, fonte.lon, salti, snr, rssi, int(quando.strftime("%Y%m%d")), via)
+        return ""
 
     def copertura_per_la_pagina(self, azzera: bool = False, chi: str = "") -> dict:
         """/mesh2tak/copertura.json: i quadretti, dove sta il ponte e il limite del segnale del suo preset."""
@@ -591,6 +611,7 @@ class Ponte:
         return d
 
     def _scarta(self, num: int, motivo: str, spiegazione: str) -> None:
+        self._motivo = spiegazione          # per _segna_posizione
         self.contatori["scartate_" + motivo] += 1
         chiave = (num, motivo)
         if chiave not in self._segnalati:
@@ -1268,10 +1289,10 @@ class Ponte:
             geosrc=f.geosrc, altsrc=f.altsrc, note=" · ".join(parti), segno=segno, icona=icona)
         return nome, xml
 
-    def imposta_icone(self, corpo: Optional[bytes]) -> Tuple[int, dict]:
+    def imposta_icone(self, corpo: Optional[bytes], comunque: bool = False) -> Tuple[int, dict]:
         """Icone arrivate dalla pagina della rete: le radio che cambiano icona si rimandano al prossimo giro di
         manutenzione (pochi secondi), senza aspettare i 2 minuti della ripetizione."""
-        stato, risposta, cambiate = self.icone.imposta(corpo)
+        stato, risposta, cambiate = self.icone.imposta(corpo, comunque)
         if stato == 200:
             for porta in [self.pacchetti] + list(self.per_altri):
                 if porta is not None:
@@ -1328,7 +1349,9 @@ class Ponte:
                            "metriche": round(v.metriche) if v.metriche else None, "salti": v.salti,
                            "snr": v.snr, "rssi": v.rssi, "diretto": round(v.diretto) if v.diretto else None,
                            "fisso": v.fisso, "posizione_fissa": v.posizione_fissa, "ripetuti": v.ripetuti,
-                           "ultimo_ripetuto": round(v.ultimo_ripetuto) if v.ultimo_ripetuto else None}
+                           "ultimo_ripetuto": round(v.ultimo_ripetuto) if v.ultimo_ripetuto else None,
+                           "posizione": round(v.posizione) if v.posizione else None,
+                           "posizione_scartata": v.posizione_scartata or None}
                           for v in viste]
             canale_radio = dict(self.canale_locale)
             if "quando" not in canale_radio:       # prima della misura del minuto: quella del database del nodo

@@ -9,8 +9,8 @@ const CLASSI_COPERTURA = [   // margine (dB) sopra il minimo che la radio decifr
   {chiave: "limite", nome: "Al limite", breve: "al limite", colore: "#a82533", da: -Infinity, spiega: "arrivano a fatica"}];
 const VIA_RIPETITORE = {chiave: "ripetitore", nome: "Tramite un ripetitore", breve: "tramite ripetitore", colore: "#2a78d6",
                         spiega: "un ripetitore della rete l'ha portata al gateway"};
-const RIPETUTA = {chiave: "ripetuta", nome: "Tramite altre radio", breve: "tramite altre radio", colore: "#6f7b80",
-                  spiega: "il gateway non la sentiva diretta"};
+const RIPETUTA = {chiave: "ripetuta", nome: "Ripetuta da altre radio", breve: "ripetuta da altre radio", colore: "#6f7b80",
+                  spiega: "lì c'era una radio della squadra, ma il gateway non la sentiva diretta"};
 const SFONDI = {
   topo: {nome: "Topografica", max: 17,
          url: (z, x, y) => "https://" + "abc"[(x + y) % 3] + ".tile.opentopomap.org/" + z + "/" + x + "/" + y + ".png",
@@ -140,7 +140,7 @@ function righeQuadretto(q) {
     const parti = [];
     if (q.n) parti.push("sentite dirette " + volte(q.n));
     if (q.tramite) parti.push("tramite ripetitori " + volte(q.tramite));
-    if (q.rip) parti.push("tramite altre radio " + volte(q.rip));
+    if (q.rip) parti.push("ripetute da altre radio " + volte(q.rip));
     righe.push(maiuscola(parti.join(", ")) + ".");
   } else {
     const nomi = nomiDeiRipetitori();
@@ -152,7 +152,7 @@ function righeQuadretto(q) {
                    numIt(v.migliore) + " dB), sentita diretta " + volte(v.n));
       }
       for (const [id, k] of Object.entries(v.via)) parti.push("tramite " + (nomi.get(id) || "il ripetitore " + id) + " " + volte(k));
-      if (v.rip) parti.push("tramite altre radio " + volte(v.rip));
+      if (v.rip) parti.push("ripetuta da altre radio " + volte(v.rip));
       righe.push("Gateway " + v.ponte + ": " + parti.join("; ") + ".");
     }
   }
@@ -756,8 +756,12 @@ function costruisciCopertura() {
     el("p", null, "Buono, discreto, debole e al limite dicono di quanto il segnale medio sta sopra il minimo che la radio " +
                   "riesce a decifrare (−17,5 dB con LongFast): più di 10 dB, da 5 a 10, da 2 a 5, meno di 2."),
     el("p", null, "Blu: la radio arrivava al gateway grazie a un ripetitore fisso della rete. Il segnale tra la radio e " +
-                  "il ripetitore non si conosce, ma da lì la rete arriva. A righe grigie: arrivava passando da altre " +
-                  "radio della squadra."),
+                  "il ripetitore non si conosce, ma da lì la rete arriva. A righe grigie: lì c'era " +
+                  "una radio della squadra, e al gateway è arrivata ripetuta da altre radio, anche di altre reti: il " +
+                  "segnale non si può misurare."),
+    el("p", null, "Manca un quadretto dove sei passato? Nella scheda Radio, sotto il nome della radio, c'è quando è " +
+                  "arrivata l'ultima posizione e, se non è nella copertura, il motivo. Conta solo la posizione: i " +
+                  "messaggi senza posizione non lasciano quadretti."),
     el("p", null, "Ogni gateway tiene solo quadretto, segnale e giorno: non quale radio né a che ora. Dopo aver " +
                   "spostato l'antenna di un gateway, sceglilo in «Mostra» e premi Azzera."),
     ...spiegaPrevista());

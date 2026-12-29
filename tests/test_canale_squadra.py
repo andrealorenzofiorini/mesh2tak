@@ -481,3 +481,66 @@ def test_connessione_caduta_riconosciuta_in_due_minuti():
     with socket.socket() as s:
         m._keepalive(s)
         assert s.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 120_000
+
+
+# ---- 1.36.0: i quadretti lasciati lungo la strada, e perche' una posizione non lascia un quadretto ----
+
+def test_escono_i_quadretti_che_le_altre_reti_hanno_lasciato_lungo_la_strada(tmp_path, caplog):
+    """Una radio di un'altra rete in movimento lasciava un quadretto per ogni posizione; la 1.35.0 toglieva solo
+    l'ultimo. Alla 1.36.0 esce una volta tutto quello che e' arrivato ripetuto; le misure dirette restano."""
+    caplog.set_level(logging.INFO, logger="mesh2tak")
+    f = tmp_path / "copertura.json"
+    c = m.Copertura(str(f))
+    for i in range(5):
+        c.annota(44.70 + i / 100, 11.29, 4, None, None, 20261215)
+    c.annota(44.90, 11.29, 1, None, None, 20261215, via=ROUTER_ALTRO)
+    c.annota(45.2215, 9.4725, 0, 10.0, -51, 20261215)
+    c.annota(45.2215, 9.4725, 2, None, None, 20261215)
+    c.salva(subito=True)
+    vecchio = f.read_bytes()
+    assert json.loads(vecchio)["formato"] == 2
+    assert len(m.Copertura(str(f)).celle) == 7 and f.read_bytes() == vecchio, "con altri canali scelti resta com'e'"
+    # senza la copia dei dati di prima non si toglie niente, e si riprova al prossimo avvio
+    (tmp_path / "copertura.json.prima-1.36.0").mkdir()
+    c = m.Copertura(str(f), solo_squadra=True)
+    c.annota(45.2215, 9.4725, 0, 10.0, -51, 20261215)
+    c.salva(subito=True)
+    assert len(c.celle) == 7 and json.loads(f.read_text())["formato"] == 2
+    f.write_bytes(vecchio)
+    (tmp_path / "copertura.json.prima-1.36.0").rmdir()
+    c = m.Copertura(str(f), solo_squadra=True)
+    assert c.dati()["celle"] == [[*m.Copertura.quadretto(45.2215, 9.4725), 1, 10.0, 10.0, -51, 0, 20261215, {}]]
+    assert "tolti 6 quadretti" in caplog.text
+    assert (tmp_path / "copertura.json.prima-1.36.0").read_bytes() == vecchio
+    # da qui in poi quelli ripetuti sono della squadra, e restano ai riavvii
+    c.annota(45.30, 9.50, 2, None, None, 20261229)
+    c.salva(subito=True)
+    assert json.loads(f.read_text())["formato"] == 3
+    assert len(m.Copertura(str(f), solo_squadra=True).celle) == 2
+
+
+def test_la_pagina_sa_perche_una_posizione_non_e_nella_copertura(caplog):
+    caplog.set_level(logging.INFO, logger="mesh2tak")
+    p = crea()
+
+    def dice():
+        [r] = p.istantanea()["radio_rete"]
+        return r["posizione"] is not None, r["posizione_scartata"]
+    p._gestisci(con_dati(T, m.PORTA_NODEINFO, utente("Radio della squadra 1", "SQ01"), canale=0))
+    assert dice() == (False, None), "sentita, ma nessuna posizione"
+    p._gestisci(con_segnale(posizione(T, 45.2215, 9.4725, canale=1)))
+    assert dice()[1] == "la sua posizione arriva sul canale 'MediumFast', non inoltrato"
+    p._gestisci(con_segnale(posizione(T, 45.2215, 9.4725, canale=0)))
+    assert dice() == (True, None) and len(p.copertura.celle) == 1
+    larga = con_segnale(posizione(T, 45.2215, 9.4725, canale=0))
+    larga["decoded"]["position"]["precisionBits"] = 17
+    p._gestisci(larga)
+    assert "approssimata di 182 m" in dice()[1]
+    vuota = con_segnale(posizione(T, 0, 0, canale=0))
+    p._gestisci(vuota)
+    assert "GPS senza fix" in dice()[1]
+    p._gestisci(con_dati(T, m.PORTA_NODEINFO, utente("Radio della squadra 1", "SQ01"), canale=0))
+    assert "GPS senza fix" in dice()[1], "un pacchetto senza posizione non cambia niente"
+    assert "Copertura: la posizione di" in caplog.text
+    p._gestisci(con_segnale(posizione(ROUTER_ALTRO, *LONTANO, canale=2)))
+    assert len(p.istantanea()["radio_rete"]) == 1, "una radio estranea non entra nell'elenco"

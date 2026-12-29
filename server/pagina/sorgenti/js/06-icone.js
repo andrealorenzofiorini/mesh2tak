@@ -95,15 +95,17 @@ function disegnaIcone() {
 
 function disegnaIconePonti() {
   const p = (gestione && gestione.icone && gestione.icone.ponti) || {};
-  const gia = [], attesa = [], vecchi = [];
+  const gia = [], attesa = [], vecchi = [], altrove = [];
   for (const q of elenco) {
     const s = p[q.nome];
-    (s === "aggiornato" ? gia : (s === "vecchio" ? vecchi : attesa)).push(q.nome);
+    (s === "aggiornato" ? gia : (s === "vecchio" ? vecchi : (s === "altrove" ? altrove : attesa))).push(q.nome);
   }
   const parti = [];
   if (gia.length) parti.push("Le scelte di questa pagina sono già in uso su: " + gia.join(", ") + ".");
   if (attesa.length) parti.push("Arrivano entro un paio di minuti a: " + attesa.join(", ") + " (se acces" +
                                 (attesa.length === 1 ? "o" : "i") + ").");
+  if (altrove.length) parti.push("Usano icone scelte dopo, sulla pagina di un altro server: " + altrove.join(", ") +
+                                 ". Se ne scegli una qui, valgono tutte quelle di questa pagina.");
   if (vecchi.length) parti.push("Da aggiornare alla versione " + versione + " per usarle: " + vecchi.join(", ") + ".");
   document.getElementById("icone-ponti").textContent = parti.join(" ");
 }
@@ -122,7 +124,7 @@ async function scegliIcona(chiave) {
       if (d.versione && d.versione !== gestione.icone.versione) {
         gestione.icone.versione = d.versione;
         for (const n of Object.keys(gestione.icone.ponti || {})) {
-          if (gestione.icone.ponti[n] === "aggiornato") gestione.icone.ponti[n] = "attesa";
+          if (["aggiornato", "altrove"].includes(gestione.icone.ponti[n])) gestione.icone.ponti[n] = "attesa";
         }
       }
     }
