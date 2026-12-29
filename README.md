@@ -113,7 +113,7 @@ stessa (senza librerie esterne; da fuori arrivano solo le immagini di OpenTopoMa
 Il quadretto è il punto dove si trovava la radio che ha trasmesso, non quello delle radio che l'hanno ripetuta. La
 radio del gateway tiene solo la prima copia di ogni pacchetto e scarta le ripetizioni che arrivano dopo (lo fa il
 firmware Meshtastic, prima di mesh2tak): una radio che il gateway sente direttamente lascia solo quadretti diretti.
-"Tramite un ripetitore" o "tramite altre radio" compaiono dove il gateway non la sente direttamente e il pacchetto
+"Tramite un ripetitore" o "ripetuta da altre radio" compaiono dove il gateway non la sente direttamente e il pacchetto
 arriva solo perché qualcuno l'ha ripetuto. Quanto lontano arriva una radio attraverso le altre, il gateway non lo sa.
 
 ## Pagina della rete, gateway e ripetitori (dalla 1.15.0)

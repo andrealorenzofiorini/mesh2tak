@@ -75,6 +75,8 @@ class RadioVista:
     lon: Optional[float] = None
     ripetuti: int = 0                   # pacchetti di altri che il ponte ha ricevuto ripetuti da questa radio
     ultimo_ripetuto: Optional[float] = None
+    posizione: Optional[float] = None   # dalla 1.36.0: quando e' arrivata l'ultima posizione, anche se scartata
+    posizione_scartata: str = ""        # perche' non ha lasciato un quadretto nella copertura (vuoto: l'ha lasciato)
 
     @property
     def fisso(self) -> bool:

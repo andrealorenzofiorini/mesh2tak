@@ -3,6 +3,14 @@
 Ogni versione ha qui la sua sezione: quando cambia la versione in `mesh2tak.py`, GitHub costruisce i file e
 pubblica la release con queste righe, che la pagina della rete mostra prima di aggiornare.
 
+## 1.36.0
+
+- **Copertura: via i quadretti lasciati dalle radio delle altre reti.** Fino alla 1.34.0 contavano anche le radio dei canali di altre reti (per esempio SOS-Italia). La pulizia della 1.35.0 toglieva solo il quadretto dell'ultima posizione di ognuna: quelli lasciati lungo la strada restavano, a righe grigie. Al primo avvio della 1.36.0 il gateway toglie una volta tutto quello che è arrivato ripetuto da altre radio o tramite un ripetitore, perché di chi sia non si può più sapere. Restano i quadretti colorati, sentiti direttamente. Da lì in poi i quadretti grigi e blu si riempiono solo con le radio della squadra. I dati di prima restano sul Raspberry in `copertura.json.prima-1.36.0`.
+- **La pagina dice perché manca un quadretto.** Nella scheda Radio, per ogni radio della squadra, c'è quando è arrivata l'ultima posizione e, se non è entrata nella copertura, il motivo: per esempio mandata sul canale pubblico, senza GPS o troppo approssimata. Se non ne è arrivata nessuna, lo dice. Il motivo è anche nel registro del gateway.
+- Sulla mappa «Tramite altre radio» diventa «Ripetuta da altre radio»: il quadretto è dove stava la radio della squadra, non chi l'ha ripetuta.
+- Chi ha scelto `canali = privati` o altri canali tiene la copertura com'è.
+- Vanno aggiornati il server della rete e i gateway: **prima il server, poi i gateway**. Il TAK Server non riparte.
+
 ## 1.35.2
 
 - **Chiuso un passaggio da cui una radio estranea poteva arrivare sul TAK Server.** Un messaggio diretto cifrato con la chiave pubblica del gateway arriva segnato con il canale 0, che di solito è quello della squadra: chi conosceva quella chiave poteva mandare al gateway una posizione, una chat o un oggetto TAK. Ora questi messaggi contano solo se la radio è già stata sentita sul canale della squadra. Trovato rileggendo il programma, non da un caso reale.

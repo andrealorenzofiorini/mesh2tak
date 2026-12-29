@@ -301,7 +301,8 @@ def main(argv=None) -> int:
             return 78
     ponte = Ponte(cfg, tak, sdk)
     ponte.icone = IconeMappa(os.path.join(cfg.accesso_cartella_stato, "icone.json"))
-    ponte.copertura = Copertura(os.path.join(cfg.accesso_cartella_stato, "copertura.json"))
+    ponte.copertura = Copertura(os.path.join(cfg.accesso_cartella_stato, "copertura.json"),
+                                 solo_squadra=cfg.canali.strip().lower() == "squadra")
     ponte.squadra = RadioSquadra(os.path.join(cfg.accesso_cartella_stato, "radio-squadra.json"))
     ponte.storico = Storico(os.path.join(cfg.accesso_cartella_stato, "storico.json"))
     tak.su_evento = ponte.su_evento_tak

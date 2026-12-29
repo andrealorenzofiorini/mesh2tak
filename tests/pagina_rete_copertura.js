@@ -49,7 +49,7 @@ let p = null;
     return p.innerText('#mappa-copertura .suggerimento');
   };
   r.buono = await suggerimento(45.8206, 8.8281, '^Buono');
-  r.ripetuta = await suggerimento(45.8406, 8.8251, '^Tramite altre radio');
+  r.ripetuta = await suggerimento(45.8406, 8.8251, '^Ripetuta da altre radio');
   r.viaRipetitore = await suggerimento(45.8606, 8.8051, '^Tramite un ripetitore');
   r.segnoRipetitore = await suggerimento(45.875, 8.805, 'Velate');
   if (foto) {

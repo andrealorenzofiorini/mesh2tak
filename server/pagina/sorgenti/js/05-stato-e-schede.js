@@ -495,6 +495,10 @@ function disegnaVoce(v) {
   else if (v.acceso !== null && v.acceso !== undefined && v.etaMetriche < 6 * 3600) {
     quando.append(el("small", null, "accesa da " + durata(v.acceso)));
   }
+  if (v.etaPosizione !== undefined) {
+    quando.append(el("small", null, v.etaPosizione === Infinity ? "nessuna posizione arrivata da quando il gateway è acceso" :
+      "posizione arrivata " + fa(v.etaPosizione) + (v.scartata ? ", ma non è nella copertura: " + v.scartata : "")));
+  }
   const ponti = el("div", "ponti");
   v.ponti.forEach(x => {
     const s = el("span", "via");
